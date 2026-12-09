@@ -11,12 +11,12 @@ export const SHEETS = {
   derpy: 'assets/sprites/Duck_Sprites_Heads_Derpy.png',
 };
 export const ACCESSORY_HATS = [
-  { id: 'vader', name: 'Vader', hat: 'assets/sprites/hats/vader.png', weapon: 'assets/sprites/weapon/vader saber.png', flipX: false, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
-  { id: 'straw-hat', name: 'Straw Hat', hat: 'assets/sprites/hats/straw hat.png', weapon: 'assets/sprites/weapon/luffy punch.png', flipX: true, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
-  { id: 'santa', name: 'Santa', hat: 'assets/sprites/hats/santer.png', weapon: 'assets/sprites/weapon/santa present.png', backpack: 'assets/sprites/weapon/santasack.png', projectileOriginX: -30, projectileOriginY: -20, flipX: true, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
-  { id: 'leia', name: 'Leia', hat: 'assets/sprites/hats/leia.png', weapon: 'assets/sprites/weapon/leia gun.png', chargedProjectile: 'assets/sprites/weapon/r2d2.png', flipX: false, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
-  { id: 'klin', name: 'Klin', hat: 'assets/sprites/hats/klin.png', weapon: 'assets/sprites/weapon/klins chair.png', flipX: true, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
-  { id: 'grinch', name: 'Grinch', hat: 'assets/sprites/hats/ginc.png', weapon: 'assets/sprites/weapon/grinch candy cane.png', flipX: false, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'vader', name: 'Vader', hat: 'assets/sprites/hats/vader.png', weapon: 'assets/sprites/weapon/vader saber.png', flipX: false, hatAnchorX: 86, hatAnchorY: 14, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'straw-hat', name: 'Straw Hat', hat: 'assets/sprites/hats/straw hat.png', weapon: 'assets/sprites/weapon/luffy punch.png', flipX: true, hatAnchorX: 86, hatAnchorY: 14, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'santa', name: 'Santa', hat: 'assets/sprites/hats/santer.png', weapon: 'assets/sprites/weapon/santa present.png', backpack: 'assets/sprites/weapon/santasack.png', projectileOriginX: -30, projectileOriginY: -20, flipX: true, hatAnchorX: 86, hatAnchorY: 14, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'leia', name: 'Leia', hat: 'assets/sprites/hats/leia.png', weapon: 'assets/sprites/weapon/leia gun.png', chargedProjectile: 'assets/sprites/weapon/r2d2.png', flipX: false, hatAnchorX: 86, hatAnchorY: 14, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'klin', name: 'Klin', hat: 'assets/sprites/hats/klin.png', weapon: 'assets/sprites/weapon/klins chair.png', flipX: true, hatAnchorX: 86, hatAnchorY: 14, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'grinch', name: 'Grinch', hat: 'assets/sprites/hats/ginc.png', weapon: 'assets/sprites/weapon/grinch candy cane.png', flipX: false, hatAnchorX: 86, hatAnchorY: 14, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
 ];
 export const DEV_MENU_ACCESS_SEQUENCE = ['d', 'u', 'c', 'k', 'd', 'e', 'v'];
 export const SPRITE_SHEET = { sourceWidth: 500, cellHeight: 356.25, canvasWidth: 240, canvasHeight: 224, scale: 2 };
@@ -239,6 +239,16 @@ export const COMBAT = {
   jabLunge: 0.45,
   smashLunge: 1.2,
   smashActiveLunge: 4.5,
+  smashBallPhaseSpeed: 0.05,
+  smashBallHorizontalRange: 92,
+  smashBallVerticalRange: 26,
+  smashBallVerticalFrequency: 1.7,
+  finalSmashDamage: 48,
+  finalSmashStrengthDamageScale: 0.8,
+  finalSmashMaximumStrengthBonus: 24,
+  finalSmashKnockback: 16,
+  finalSmashStrengthKnockbackScale: 0.25,
+  finalSmashMaximumStrengthKnockbackBonus: 7,
   sideRingOutShake: 22,
   finalRingOutShake: 30,
   // Covers the ~90 ms input update interval used by online players.
@@ -334,7 +344,7 @@ export const CHARGED_ATTACK = {
   klinDamageScale: 0.7,
   klinKnockbackScale: 0.7,
   treeDuration: 600,
-  treeRadius: 142,
+  treeRadius: 170,
   treeDamageScale: 0.65,
   treeKnockbackScale: 0.7,
   luffyWaveSpeed: 7,
@@ -395,6 +405,7 @@ export const TIMING = {
   snapshotIntervalMs: 55,
   cinematicSnapshotIntervalMs: 45,
   hudRefreshIntervalMs: 110,
+  kickNoticeDelayMs: 100,
 };
 export const DEFAULT_CONTROLS = {
   left: 'a', right: 'd', up: 'w', down: 's', jump: 'Space',

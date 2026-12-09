@@ -159,7 +159,12 @@ const accessories = ACCESSORY_HATS.map((accessory) => {
   const savedSettings = savedAccessorySettings?.[accessory.id] || {};
   const validSettings = Object.fromEntries(ACCESSORY_SETTING_KEYS
     .filter((key) => typeof savedSettings[key] === typeof accessory[key])
-    .map((key) => [key, savedSettings[key]]));
+    .map((key) => [
+      key,
+      key === 'hatAnchorY' && savedSettings[key] === 6
+        ? accessory.hatAnchorY
+        : savedSettings[key],
+    ]));
   return { ...accessory, ...validSettings };
 });
 
@@ -403,7 +408,7 @@ const peerRoom = createPeerRoom(runtime, {
   applySnapshot,
   gameLoop,
 });
-const { hostRoom, joinExisting, copyRoomCode, leaveRoom } = peerRoom;
+const { hostRoom, joinExisting, copyRoomCode, leaveRoom, kickPlayer } = peerRoom;
 function toggleReady() {
     const p=getCurrentPlayer();if(!p?.duckId||game.active)return;if(isHost) {
       p.ready=!p.ready;broadcastState()
@@ -745,10 +750,10 @@ function broadcastState() {
 
 function renderRoomSpectators() {
   const content = spectators.length
-    ? `Spectators: ${spectators.map((spectator) => `${escapeHtml(spectator.name)}${spectator.online === false ? ' (reconnecting)' : ''}`).join(' · ')}`
+    ? `Spectators: ${spectators.map((spectator) => `<span>${escapeHtml(spectator.name)}${spectator.online === false ? ' (reconnecting)' : ''}${isHost ? ` <button type="button" class="kick-player" data-kick-player="${escapeHtml(spectator.id)}" aria-label="Kick ${escapeHtml(spectator.name)}">Kick</button>` : ''}</span>`).join(' · ')}`
     : '';
-  querySelector('#roomSpectators').textContent = content;
-  querySelector('#stageSpectators').textContent = content;
+  querySelector('#roomSpectators').innerHTML = content;
+  querySelector('#stageSpectators').innerHTML = content;
 }
 
 function getStageDefinition(stageId) {
@@ -1104,6 +1109,13 @@ window.addEventListener('keydown', handleMapEditorAccessKey);
 window.addEventListener('keydown', handleTestDuckAccessKey);
 window.addEventListener('keydown', handleHatAccessKey);
 window.addEventListener('keydown', handleAccessoryEditorAccessKey);
+for (const container of querySelectorAll('#playerStrip, #roomSpectators, #stageSpectators')) {
+  container.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-kick-player]');
+    if (!button || !isHost) return;
+    kickPlayer(button.dataset.kickPlayer);
+  });
+}
 querySelector('#openAccessoryEditor').addEventListener('click', () => {
   querySelector('#settingsModal').hidden = true;
   accessoryEditor.open();

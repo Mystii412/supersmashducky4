@@ -86,12 +86,14 @@ export function createRosterUI({
     const statusLabel = isLockedTestDuck ? 'LOCKED' : owners ? `PICKED ${owners}` : duck.derpy ? 'DERPY' : 'READY';
     const currentPlayer = getCurrentPlayer();
     const selectedHatId = currentPlayer?.duckId === duck.id ? currentPlayer.hatId || '' : '';
-    const canEquipHat = currentPlayer?.duckId === duck.id;
-    const selectedAccessory = accessories.find((accessory) => accessory.id === selectedHatId);
+    const hatTargetDuck = runtime.ducks.find((candidate) => candidate.id === currentPlayer?.duckId) || duck;
+    const equippedHatId = currentPlayer?.duckId ? currentPlayer.hatId || '' : '';
+    const selectedAccessory = accessories.find((accessory) => accessory.id === equippedHatId);
+    const canEquipHat = currentPlayer?.duckId === hatTargetDuck.id;
     const hatChoices = accessories.filter((accessory) => (
-      runtime.hatAccessUnlocked || duck.ownedHats.includes(accessory.id)
+      runtime.hatAccessUnlocked || hatTargetDuck.ownedHats.includes(accessory.id)
     ));
-    const hatControls = hatChoices.length ? `<div class="hat-choices"><span>HATS</span>${hatChoices.map((accessory) => `<button type="button" data-hat="${accessory.id}" class="hat-choice ${selectedHatId === accessory.id ? 'selected' : ''}" aria-label="Equip ${escapeHtml(accessory.name)}" title="${escapeHtml(accessory.name)}" ${canEquipHat ? '' : 'disabled'}><img class="${accessory.flipX ? 'flipped' : ''}" src="${accessory.hat}" alt=""></button>`).join('')}${selectedHatId ? '<button type="button" data-hat="" class="hat-unequip" aria-label="Unequip hat" title="Unequip hat" ' + (canEquipHat ? '' : 'disabled') + '>Unequip</button>' : ''}</div>` : '';
+    const hatControls = hatChoices.length ? `<div class="hat-choices"><span>HATS${currentPlayer?.duckId ? ` · ${escapeHtml(hatTargetDuck.name)}` : ''}</span>${hatChoices.map((accessory) => `<button type="button" data-hat="${accessory.id}" class="hat-choice ${equippedHatId === accessory.id ? 'selected' : ''}" aria-label="Equip ${escapeHtml(accessory.name)}" title="Equip ${escapeHtml(accessory.name)}" ${canEquipHat ? '' : 'disabled'}><img class="${accessory.flipX ? 'flipped' : ''}" src="${accessory.hat}" alt=""></button>`).join('')}${equippedHatId ? '<button type="button" data-hat="" class="hat-unequip" aria-label="Unequip hat" title="Unequip hat" ' + (canEquipHat ? '' : 'disabled') + '>Unequip</button>' : ''}</div>` : '';
     const missingData = duck.selectable
       ? ''
       : `<div class="detail-bio" style="color:#ff9389;margin-top:9px">Missing required ${escapeHtml(duck.missing.join(' and '))} data.</div>`;
@@ -102,14 +104,14 @@ export function createRosterUI({
       <div class="detail-creator">Built by ${escapeHtml(duck.creator)}</div>
       <p class="detail-bio">${escapeHtml(duck.description || 'No description provided.')}</p>
       <div class="detail-creator">Light · Heavy · Charged attack</div>
-      ${selectedAccessory ? `<div class="detail-creator">${escapeHtml(selectedAccessory.name)} moveset equipped</div>` : ''}
+      ${selectedAccessory ? `<div class="detail-creator">${escapeHtml(hatTargetDuck.name)} has the ${escapeHtml(selectedAccessory.name)} moveset equipped</div>` : ''}
       ${hatControls}
       <div class="stats">${renderStatRow(duck, 'Strength', 'strength')}${renderStatRow(duck, 'Health', 'health')}${renderStatRow(duck, 'Focus', 'focus')}</div>
       ${missingData}`;
     for (const button of querySelectorAll('#detailsPanel [data-hat]')) {
       button.addEventListener('click', (event) => {
         event.stopPropagation();
-        selectHatForPlayer(duck, button.dataset.hat);
+        selectHatForPlayer(hatTargetDuck, button.dataset.hat);
       });
     }
   }
@@ -160,7 +162,10 @@ export function createRosterUI({
     const selectedDuck = runtime.ducks.find((duck) => duck.id === player.duckId);
     if (selectedDuck) getDuckGraphic(selectedDuck, player.hatId || '');
     const duckName = player.duckId ? escapeHtml(selectedDuck?.name || 'Selected duck') : 'Choose a duck?';
-    return `<div class="player-slot ${player.id === runtime.myPlayerId ? 'me ' : ''}${offline ? 'offline' : ''}" data-number="${slotNumber}" style="--pcolor:${player.color}"><span class="ps-name">${name}${status}</span><span class="ps-duck">${duckName}</span></div>`;
+    const kickButton = runtime.isHost && player.id !== runtime.myPlayerId
+      ? `<button type="button" class="kick-player" data-kick-player="${escapeHtml(player.id)}" aria-label="Kick ${escapeHtml(player.name)}">Kick</button>`
+      : '';
+    return `<div class="player-slot ${player.id === runtime.myPlayerId ? 'me ' : ''}${offline ? 'offline' : ''}" data-number="${slotNumber}" style="--pcolor:${player.color}">${kickButton}<span class="ps-name">${name}${status}</span><span class="ps-duck">${duckName}</span></div>`;
   }
 
   return { renderRoster, renderDuckDetails, renderPlayers };
