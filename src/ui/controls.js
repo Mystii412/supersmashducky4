@@ -36,9 +36,15 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     return direction === 'negative' ? value < 0 : value > 0;
   }
 
+  function getMovementAxes(gamepad) {
+    if (gamepad.mapping === 'standard' || gamepad.axes.length < 4) return [0, 1];
+    const primaryActivity = Math.max(Math.abs(readAxis(gamepad, 0)), Math.abs(readAxis(gamepad, 1)));
+    const secondaryActivity = Math.max(Math.abs(readAxis(gamepad, 2)), Math.abs(readAxis(gamepad, 3)));
+    return secondaryActivity > primaryActivity ? [2, 3] : [0, 1];
+  }
+
   function readGamepadInput(gamepad) {
-    const horizontalAxis = GAMEPAD_AXES.horizontal;
-    const verticalAxis = GAMEPAD_AXES.vertical;
+    const [horizontalAxis, verticalAxis] = getMovementAxes(gamepad);
     const dpadHorizontalAxis = GAMEPAD_AXES.dpadHorizontal;
     const dpadVerticalAxis = GAMEPAD_AXES.dpadVertical;
     const standardInput = {
