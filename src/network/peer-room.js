@@ -439,6 +439,7 @@ export function createPeerRoom(runtime, ui) {
     const duck = runtime.ducks.find((candidate) => candidate.id === message.duckId);
     if (runtime.game.active || !duck?.selectable) return;
     player.duckId = duck.id;
+    player.hatId = message.hatId || '';
     player.ready = false;
     ui.broadcastState();
   }

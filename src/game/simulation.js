@@ -1,7 +1,7 @@
 // Authoritative game rules and frame-by-frame state updates: fighter movement,
 // attacks, damage and knockback, platforms and ledges, Smash Ball effects,
 // respawns, and match outcomes. It updates runtime data without drawing UI.
-import { BATTLE_RULES, COLORS, COMBAT, GUARD, ITEMS, KO_EFFECT, LEDGE, MATCH_OPTIONS, PHYSICS, PLATFORM_DROP, SPECIAL, SPAWN_PLATFORM, TIMING, VFX, getStageLayout } from '../config.js';
+import { BATTLE_RULES, CHARGED_ATTACK, COLORS, COMBAT, DEFAULT_MOVESET, GUARD, ITEMS, KO_EFFECT, LEDGE, MATCH_OPTIONS, PHYSICS, PLATFORM_DROP, SPAWN_PLATFORM, TIMING, VFX, WEAPON_MOVESETS, getStageLayout } from '../config.js';
 
 export function createGameSimulation(runtime, emptyInput) {
 function createFighter(player, index, playerCount, stageLayout, options) {
@@ -14,6 +14,7 @@ function createFighter(player, index, playerCount, stageLayout, options) {
     spawnX,
     name: player.name,
     duckId: player.duckId,
+    hatId: player.hatId || '',
     color: player.color,
     x: spawnX,
     y: SPAWN_PLATFORM.startY - 38,
@@ -22,7 +23,11 @@ function createFighter(player, index, playerCount, stageLayout, options) {
     damage: 0,
     stocks: options.startingStocks,
     maxStocks: options.startingStocks,
-    focus: 0,
+    chargeFrames: 0,
+    chargedDashTimer: 0,
+    debuffTimer: 0,
+    damageOutputScale: 1,
+    knockbackOutputScale: 1,
     guard: GUARD.maximum,
     overshield: 0,
     overshieldDelay: 0,
@@ -33,7 +38,6 @@ function createFighter(player, index, playerCount, stageLayout, options) {
     dropThroughTimer: 0,
     downHeld: false,
     attackCooldown: 0,
-    specialCooldown: 0,
     respawn: 0,
     spawnPlatformY: SPAWN_PLATFORM.startY,
     spawnPlatformTimer: SPAWN_PLATFORM.duration,
@@ -47,6 +51,7 @@ function createFighter(player, index, playerCount, stageLayout, options) {
     attackActiveTimer: 0,
     attackHitIds: [],
     attackHitSmashBall: false,
+    attackProjectileFired: false,
     attackLungeApplied: false,
     weapon: null,
     weaponCooldown: 0,
@@ -71,9 +76,8 @@ function createFighter(player, index, playerCount, stageLayout, options) {
     stats: {
       strength: normalizeFighterStat(duck?.stats.strength),
       health: normalizeFighterStat(duck?.stats.health),
-      focus: normalizeFighterStat(duck?.stats.focus),
+    focus: normalizeFighterStat(duck?.stats.focus),
     },
-    moveVariant: getMoveVariant(duck?.id || player.id),
     trainingDummy: !!player.trainingDummy,
     damageDealt: 0,
     damageTaken: 0,
@@ -81,12 +85,6 @@ function createFighter(player, index, playerCount, stageLayout, options) {
     falls: 0,
   };
 }
-function getMoveVariant(duckId) {
-  let hash = 0;
-  for (const character of String(duckId)) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return hash % 3;
-}
-
 function normalizeFighterStat(value) {
   const statValue = Number(value);
   return Number.isFinite(statValue) ? Math.max(0, Math.min(100, statValue)) : 0;
@@ -113,6 +111,11 @@ function absorbOvershield(fighter, damage) {
   return damage - absorbedDamage;
 }
 
+function isProtectedByGrinchTree(fighter) {
+  return runtime.game.treeZones?.some((tree) => tree.ownerId === fighter.id
+    && Math.hypot(fighter.x - tree.x, fighter.y - tree.y) <= tree.radius) || false;
+}
+
 function createMatch(activePlayers, stageId, rulesMode = 'stock', options = {}) {
   const stageLayout = getStageLayout(stageId);
   const startingStocks = MATCH_OPTIONS.stockCounts.includes(options.startingStocks)
@@ -127,6 +130,7 @@ function createMatch(activePlayers, stageId, rulesMode = 'stock', options = {}) 
     timeRemaining: rulesMode === 'timed' ? BATTLE_RULES.timedDuration : null,
     stageLayout,
     entities: activePlayers.map((player, index) => createFighter(player, index, activePlayers.length, stageLayout, { startingStocks })),
+    treeZones: [],
     training: !!options.training,
     matchOptions: {
       startingStocks,
@@ -192,7 +196,9 @@ function applyHit(attacker,target,power,special=false,vertical='',sourceY=attack
 
   const safePower = Number.isFinite(power) ? Math.max(0, power) : 0;
   const strength = normalizeFighterStat(attacker.stats.strength);
-  const damage = safePower + strength * strengthScale;
+  const damageScale = (attacker.damageOutputScale || 1)
+    * (isProtectedByGrinchTree(target) ? CHARGED_ATTACK.treeDamageScale : 1);
+  const damage = (safePower + strength * strengthScale) * damageScale;
   const damageAfterOvershield = absorbOvershield(target, damage);
   const healthDamage = addDamage(target, damageAfterOvershield);
   target.damageTaken = addFiniteTotal(target.damageTaken, healthDamage);
@@ -211,19 +217,17 @@ function applyHit(attacker,target,power,special=false,vertical='',sourceY=attack
   }
   const knockback = Math.min(COMBAT.maxKnockback, COMBAT.baseKnockback
     + damage * COMBAT.attackDamageKnockback
-    + target.damage * COMBAT.damagePercentKnockback);
+    + target.damage * COMBAT.damagePercentKnockback)
+    * (attacker.knockbackOutputScale || 1)
+    * (isProtectedByGrinchTree(target) ? CHARGED_ATTACK.treeKnockbackScale : 1);
 
-  target.vx = (vertical
-    ? attacker.facing * 2
-    : attacker.facing * knockback) * resistance;
+  target.vx = (vertical ? attacker.facing * 2 : attacker.facing * knockback) * resistance;
   target.vy = getHitLaunchVelocity(vertical, knockback) * resistance;
   target.grounded = false;
   target.groundedPlatformY = null;
   target.hitstun = 14 + Math.min(30, target.damage * 0.22);
   target.invuln = 11;
   target.flash = 14;
-  attacker.focus = Math.min(100, (Number.isFinite(attacker.focus) ? attacker.focus : 0)
-    + SPECIAL.focusGain + normalizeFighterStat(attacker.stats.focus) * SPECIAL.focusStatGain);
   if (target.ledgeGrabbed) releaseFighterFromLedge(target);
   const impactIntensity = Math.min(1, damage / 20);
   spawnParticles(target.x, target.y, special ? '#ffcf5d' : '#fff3c4', Math.round(16 + impactIntensity * 18));
@@ -245,10 +249,7 @@ function getHitLaunchVelocity(vertical, knockback) {
       knockback * COMBAT.downwardLaunchScale,
     );
   }
-  return -4 - Math.min(
-    COMBAT.maxHorizontalLaunchBonus,
-    knockback * COMBAT.horizontalLaunchScale,
-  );
+  return -4 - Math.min(COMBAT.maxHorizontalLaunchBonus, knockback * COMBAT.horizontalLaunchScale);
 }
 
 function applyGuardHit(attacker, target, special) {
@@ -289,7 +290,30 @@ function hitWithMove(attacker,type,power,range) {
 
     attacker.attackHitIds.push(target.id);
     applyHit(attacker, target, power, false, vertical);
+    if (attacker.attackType === 'charged-klin') weakenFighter(target);
   }
+}
+
+function weakenFighter(fighter) {
+  fighter.debuffTimer = CHARGED_ATTACK.klinDebuffDuration;
+  fighter.damageOutputScale = CHARGED_ATTACK.klinDamageScale;
+  fighter.knockbackOutputScale = CHARGED_ATTACK.klinKnockbackScale;
+  spawnParticles(fighter.x, fighter.y - 30, '#d5d0c9', 12);
+}
+
+function triggerLuffySlam(fighter) {
+  if (fighter.attackType !== 'luffy-slam' || fighter.luffySlamTriggered) return;
+  fighter.luffySlamTriggered = true;
+  for (const direction of [-1, 1]) {
+    runtime.game.projectiles.push({
+      ownerId: fighter.id, weaponId: 'straw-hat', showWeaponSprite: false,
+      kind: 'luffy-shockwave', x: fighter.x + direction * 12, y: fighter.y + 25,
+      vx: direction * CHARGED_ATTACK.luffyWaveSpeed, vy: 0,
+      life: CHARGED_ATTACK.luffyWaveLife, radius: CHARGED_ATTACK.luffyWaveRadius,
+      color: '#ffd16a', power: CHARGED_ATTACK.luffyWaveDamage, special: false,
+    });
+  }
+  runtime.game.shake = Math.max(runtime.game.shake, 6);
 }
 
 function isTargetInsideAttack(attacker, target, vertical, range) {
@@ -352,7 +376,9 @@ function updateCinematic(deltaTime) {
       if (target.ledgeGrabbed && originY < target.y) continue;
 
       const resistance = 1 - Math.min(0.35, normalizeFighterStat(target.stats.health) * 0.02);
-      const finalSmashDamage = 52 + Math.min(24, normalizeFighterStat(owner.stats.strength) * 0.8);
+      const treeDamageScale = isProtectedByGrinchTree(target) ? CHARGED_ATTACK.treeDamageScale : 1;
+      const finalSmashDamage = (52 + Math.min(24, normalizeFighterStat(owner.stats.strength) * 0.8))
+        * (owner.damageOutputScale || 1) * treeDamageScale;
       const damageAfterOvershield = absorbOvershield(target, finalSmashDamage);
       const healthDamage = addDamage(target, damageAfterOvershield);
       target.damageTaken = addFiniteTotal(target.damageTaken, healthDamage);
@@ -360,7 +386,10 @@ function updateCinematic(deltaTime) {
       target.lastAttackerId = owner.id;
       target.lastHitAt = runtime.game.elapsedTime;
       const ownerStrength = normalizeFighterStat(owner.stats.strength);
-      target.vx = cutscene.facing * (17 + Math.min(7, ownerStrength * 0.25)) * resistance;
+      const knockbackScale = (owner.knockbackOutputScale || 1)
+        * (isProtectedByGrinchTree(target) ? CHARGED_ATTACK.treeKnockbackScale : 1);
+      target.vx = cutscene.facing * (17 + Math.min(7, ownerStrength * 0.25)) * resistance
+        * knockbackScale;
       target.vy = -3;
       target.hitstun = 100;
       target.invuln = 8;
@@ -579,6 +608,7 @@ function updateGameSimulation(deltaTime) {
     updateItems(deltaTime);
   }
   for (const fighter of runtime.game.entities) updateFighter(fighter, deltaTime);
+  updateTreeZones(deltaTime);
   updateProjectiles(deltaTime);
   updateParticles(deltaTime);
   updateKoEffects(deltaTime);
@@ -611,7 +641,7 @@ function updateFighter(fighter, deltaTime) {
   }
   updateFighterMovementInput(fighter, input, deltaTime);
   handleFighterAttacks(fighter, input, pressed, deltaTime);
-  useFighterSpecial(fighter, pressed.specialPressed, input);
+  useFinalSmashInput(fighter, pressed.specialPressed);
   advanceFighterPhysics(fighter, deltaTime);
 }
 function updateFighterOnSpawnPlatform(fighter, input, deltaTime) {
@@ -658,7 +688,11 @@ function updateFighterRespawn(fighter, deltaTime) {
   fighter.ledgeGrabbed = false;
   fighter.ledgeSide = 0;
   fighter.damage = 0;
-  fighter.focus = 0;
+  fighter.chargeFrames = 0;
+  fighter.chargedDashTimer = 0;
+  fighter.debuffTimer = 0;
+  fighter.damageOutputScale = 1;
+  fighter.knockbackOutputScale = 1;
   fighter.guard = GUARD.maximum;
   fighter.overshield = 0;
   fighter.overshieldDelay = 0;
@@ -673,10 +707,17 @@ function updateFighterRespawn(fighter, deltaTime) {
   spawnParticles(fighter.x, fighter.y, fighter.color, 18);
 }
 function updateFighterTimers(fighter, deltaTime) {
-  for (const timer of ['invuln', 'attackCooldown', 'specialCooldown', 'hitstun', 'flash', 'comboWindow', 'ledgeRegrabCooldown', 'weaponCooldown', 'dropThroughTimer', 'isaacSlowTimer']) {
+  for (const timer of ['invuln', 'attackCooldown', 'hitstun', 'flash', 'comboWindow', 'ledgeRegrabCooldown', 'weaponCooldown', 'dropThroughTimer', 'isaacSlowTimer']) {
     if (fighter[timer] > 0) fighter[timer] -= deltaTime;
   }
   fighter.gustBoostTimer = Math.max(0, fighter.gustBoostTimer - deltaTime);
+  if (fighter.debuffTimer > 0) {
+    fighter.debuffTimer = Math.max(0, fighter.debuffTimer - deltaTime);
+    if (!fighter.debuffTimer) {
+      fighter.damageOutputScale = 1;
+      fighter.knockbackOutputScale = 1;
+    }
+  }
   if (fighter.overshieldDelay > 0) {
     fighter.overshieldDelay = Math.max(0, fighter.overshieldDelay - deltaTime);
   } else {
@@ -693,7 +734,8 @@ function updateFighterGuard(fighter, input, deltaTime) {
     fighter.guard = Math.max(0, fighter.guard - GUARD.drainPerFrame * deltaTime);
     if (fighter.guard <= 0) fighter.guarding = false;
   } else if (!input.shield || fighter.hitstun > 0) {
-    fighter.guard = Math.min(GUARD.maximum, fighter.guard + GUARD.regenerationPerFrame * deltaTime);
+    const focusMultiplier = 1 + fighter.stats.focus / 100 * GUARD.focusRegenerationBonus;
+    fighter.guard = Math.min(GUARD.maximum, fighter.guard + GUARD.regenerationPerFrame * focusMultiplier * deltaTime);
   }
 }
 function getPressedAttackInputs(fighter, input) {
@@ -701,6 +743,7 @@ function getPressedAttackInputs(fighter, input) {
     jabPressed: input.attack && !fighter.attackHeld,
     smashPressed: input.smash && !fighter.smashHeld,
     specialPressed: input.special && !fighter.specialHeld,
+    specialReleased: !input.special && fighter.specialHeld,
     dropItemPressed: input.dropItem && !fighter.dropItemHeld,
   };
   fighter.attackHeld = !!input.attack;
@@ -714,12 +757,14 @@ function updateFighterMovementInput(fighter, input, deltaTime) {
     fighter.vx *= 0.985;
     return;
   }
+  if (fighter.chargedDashTimer > 0) {
+    fighter.chargedDashTimer = Math.max(0, fighter.chargedDashTimer - deltaTime);
+    return;
+  }
   const direction = Number(input.right) - Number(input.left);
   const gustSpeedBonus = fighter.gustBoostTimer > 0 ? ITEMS.gustSpeedBonus : 0;
   const slowMultiplier = fighter.isaacSlowTimer > 0 ? ITEMS.isaacSlowMultiplier : 1;
-  const speed = (PHYSICS.baseRunSpeed
-    + Math.min(PHYSICS.focusRunBonus, fighter.stats.focus / 30)
-    + gustSpeedBonus) * slowMultiplier;
+  const speed = (PHYSICS.baseRunSpeed + gustSpeedBonus) * slowMultiplier;
   const acceleration = fighter.grounded ? PHYSICS.groundAcceleration : PHYSICS.airAcceleration;
   if (direction !== 0) {
     fighter.vx += (direction * speed - fighter.vx) * acceleration * deltaTime;
@@ -776,6 +821,7 @@ function startAttack(fighter, attackType, duration, warmup, cooldown) {
   fighter.attackActiveTimer = 0;
   fighter.attackHitIds = [];
   fighter.attackHitSmashBall = false;
+  fighter.attackProjectileFired = false;
   fighter.attackLungeApplied = false;
   fighter.attackCooldown = cooldown;
   runtime.pendingGameEvents.push({ type: 'attack' });
@@ -783,34 +829,75 @@ function startAttack(fighter, attackType, duration, warmup, cooldown) {
   fighter.vx += fighter.facing * lunge;
 }
 function handleFighterAttacks(fighter, input, pressed, deltaTime) {
+  if (handleHeldItemInput(fighter, pressed) || handleChargeInput(fighter, input, pressed, deltaTime)) return;
+  startInputAttack(fighter, input, pressed);
+  updateActiveAttack(fighter, deltaTime);
+}
+
+function handleHeldItemInput(fighter, pressed) {
   if (pressed.dropItemPressed && fighter.weapon) {
     dropHeldItem(fighter);
-    return;
+    return true;
   }
-  if (fighter.weapon?.type === 'blaster' && fighter.weaponCooldown > 0) return;
+  if (fighter.weapon?.type === 'blaster' && fighter.weaponCooldown > 0) return true;
   if (fighter.hitstun <= 0 && pressed.jabPressed && fighter.weapon) {
-    if (fighter.weaponCooldown > 0) return;
+    if (fighter.weaponCooldown > 0) return true;
     if (fighter.weapon.ammo > 0) {
       fireHeldItem(fighter);
-      return;
+      return true;
     }
   }
-  if (fighter.hitstun <= 0 && fighter.attackCooldown <= 0 && pressed.smashPressed) {
-    startAttack(fighter, input.up ? 'smash-up' : input.down ? 'smash-down' : 'smash-forward', 31, 8, 40);
+  return false;
+}
+
+function handleChargeInput(fighter, input, pressed, deltaTime) {
+  if (input.special && !fighter.ultimateReady) {
+    if (fighter.hitstun <= 0) {
+      fighter.chargeFrames = Math.min(CHARGED_ATTACK.maximumFrames, fighter.chargeFrames + deltaTime);
+    }
+    return true;
+  }
+  if (!pressed.specialReleased || fighter.chargeFrames <= 0) return false;
+  const chargeFrames = fighter.chargeFrames;
+  fighter.chargeFrames = 0;
+  if (fighter.hitstun <= 0 && chargeFrames >= CHARGED_ATTACK.minimumFrames) {
+    performChargedAttack(fighter, input, chargeFrames);
+  }
+  return false;
+}
+
+function startInputAttack(fighter, input, pressed) {
+  if (fighter.hitstun > 0 || fighter.attackCooldown > 0) return;
+  const moveset = getFighterMoveset(fighter);
+  if (pressed.smashPressed) {
+    const heavyMove = moveset.heavy;
+    if (fighter.hatId === 'straw-hat' && input.down && !fighter.grounded) {
+      startAttack(fighter, 'luffy-slam', CHARGED_ATTACK.luffySlamDuration, 0, heavyMove.cooldown);
+      fighter.vy = Math.max(fighter.vy, CHARGED_ATTACK.luffySlamFallSpeed);
+      fighter.luffySlamTriggered = false;
+    } else {
+      startAttack(fighter, input.up ? 'smash-up' : input.down ? 'smash-down' : 'smash-forward',
+        heavyMove.duration, heavyMove.warmup, heavyMove.cooldown);
+    }
     fighter.comboWindow = 0;
-  } else if (fighter.hitstun <= 0 && fighter.attackCooldown <= 0 && pressed.jabPressed) {
+  } else if (pressed.jabPressed) {
+    const lightMove = moveset.light;
     if (!fighter.grounded) {
       const aerialType = input.down ? 'air-down' : input.up ? 'air-up'
         : input.left || input.right ? 'air-forward' : 'air-neutral';
       fighter.comboWindow = 0;
-      startAttack(fighter, aerialType, 22, 3, 24);
+      startAttack(fighter, aerialType, lightMove.duration ?? 22, lightMove.warmup ?? 3, lightMove.cooldown ?? 24);
     } else {
       fighter.comboStep = fighter.comboWindow > 0 ? fighter.comboStep % 3 + 1 : 1;
       fighter.comboWindow = 42;
       const attackType = input.up ? 'jab-up' : input.down ? 'jab-down' : 'jab-' + fighter.comboStep;
-      startAttack(fighter, attackType, 14, 2, [16, 18, 26][fighter.comboStep - 1]);
+      startAttack(fighter, attackType, lightMove.duration ?? 14, lightMove.warmup ?? 2,
+        lightMove.cooldown ?? [16, 18, 26][fighter.comboStep - 1]);
     }
   }
+}
+
+function updateActiveAttack(fighter, deltaTime) {
   if (fighter.attackWarmup > 0) {
     fighter.attackWarmup -= deltaTime;
     if (fighter.attackWarmup <= 0) fighter.attackActiveTimer = COMBAT.activeFrames;
@@ -827,74 +914,153 @@ function handleFighterAttacks(fighter, input, pressed, deltaTime) {
   else fighter.attackType = '';
 }
 function resolveFighterAttack(fighter) {
+  if (fighter.attackType === 'luffy-slam') return;
+  const moveset = getFighterMoveset(fighter);
+  if (fighter.attackType === 'charged-dash') {
+    hitWithMove(fighter, fighter.attackType, moveset.charged.damage, COMBAT.jabRange + 18);
+    return;
+  }
+  if (fighter.attackType === 'charged-klin') {
+    hitWithMove(fighter, fighter.attackType, moveset.charged.damage, moveset.charged.range);
+    return;
+  }
   if (fighter.attackType.startsWith('smash')) {
-    hitWithMove(fighter, fighter.attackType, 10, COMBAT.smashRange);
+    hitWithMove(fighter, fighter.attackType, moveset.heavy.damage, moveset.heavy.range);
     runtime.game.shake = Math.max(runtime.game.shake, 8);
     return;
   }
-  if (fighter.attackType.startsWith('air-')) {
-    hitWithMove(fighter, fighter.attackType, fighter.attackType === 'air-down' ? 8 : 6, COMBAT.jabRange + 10);
+  const lightMove = moveset.light;
+  if (lightMove.projectile) {
+    if (!fighter.attackProjectileFired) {
+      const projectile = createWeaponProjectile(fighter, lightMove.projectile, 0);
+      if (fighter.hatId === 'leia') runtime.pendingGameEvents.push({ type: 'gunshot' });
+      runtime.game.projectiles.push(projectile);
+      fighter.attackProjectileFired = true;
+    }
     return;
   }
-  hitWithMove(fighter, fighter.attackType, [0, 4, 5, 7][fighter.comboStep] || 5, COMBAT.jabRange);
+  const defaultDamage = fighter.attackType.startsWith('air-')
+    ? fighter.attackType === 'air-down' ? 8 : 6
+    : [0, 4, 5, 7][fighter.comboStep] || 5;
+  const defaultRange = fighter.attackType.startsWith('air-') ? COMBAT.jabRange + 10 : COMBAT.jabRange;
+  hitWithMove(fighter, fighter.attackType, lightMove.damage ?? defaultDamage, lightMove.range ?? defaultRange);
 }
-function useFighterSpecial(fighter, specialPressed, input) {
-  if (!specialPressed || fighter.hitstun > 0) return;
-  if (fighter.ultimateReady) {
-    beginFinalSmash(fighter);
-    return;
-  }
-  const tier = fighter.focus >= SPECIAL.focusCosts[2] ? 2
-    : fighter.focus >= SPECIAL.focusCosts[1] ? 1 : 0;
-  const focusCost = SPECIAL.focusCosts[tier];
-  if (fighter.specialCooldown > 0 || fighter.focus < focusCost) return;
-  fighter.focus -= focusCost;
-  fighter.specialCooldown = SPECIAL.cooldown;
-  fighter.attackType = 'special';
-  fighter.attackTimer = 18;
-  fighter.attackDuration = 18;
-  runtime.pendingGameEvents.push({ type: 'attack' });
-  const duck = runtime.ducks.find((candidate) => candidate.id === fighter.duckId);
-  const color = COLORS[duck?.colors.head] || '#ffd05c';
-  fireDirectionalSpecial(fighter, input, tier, color);
+function useFinalSmashInput(fighter, chargePressed) {
+  if (chargePressed && fighter.ultimateReady && fighter.hitstun <= 0) beginFinalSmash(fighter);
 }
 
-function fireDirectionalSpecial(fighter, input, tier, color) {
-  const power = SPECIAL.projectilePowers[tier];
-  const radius = SPECIAL.projectileRadii[tier];
-  if (input.down && fighter.grounded) {
-    for (const direction of [-1, 1]) {
-      runtime.game.projectiles.push({ ownerId: fighter.id, kind: 'focus-wave', x: fighter.x, y: fighter.y + 28, vx: direction * (SPECIAL.groundWaveSpeed + tier), vy: 0, life: SPECIAL.groundWaveLife, radius, color: '#ffd75d', power });
-    }
-  } else if (input.down) {
-    fighter.vy = Math.max(fighter.vy, SPECIAL.downwardProjectileSpeed + tier);
-    runtime.game.projectiles.push({ ownerId: fighter.id, kind: 'focus-bolt', x: fighter.x, y: fighter.y + 36, vx: 0, vy: SPECIAL.downwardProjectileSpeed + tier, life: SPECIAL.downwardProjectileLife, radius, color: '#ffd75d', power });
-  } else if (input.up) {
-    fighter.vy = Math.min(fighter.vy, -SPECIAL.upwardBoost - tier);
-    runtime.game.projectiles.push({ ownerId: fighter.id, kind: 'focus-bolt', x: fighter.x, y: fighter.y - 42, vx: fighter.facing * 2, vy: -SPECIAL.upwardProjectileSpeed - tier, life: SPECIAL.upwardProjectileLife, radius, color, power });
-  } else {
-    const variants = [
-      [{ y: 0, speed: 8.5, powerScale: 1 }],
-      [{ y: -12, speed: 8, powerScale: 0.5 }, { y: 12, speed: 8, powerScale: 0.5 }],
-      [{ y: 0, speed: 7.5, powerScale: 1.1 }],
-    ];
-    for (const shot of variants[fighter.moveVariant]) {
-      runtime.game.projectiles.push({
-        ownerId: fighter.id,
-        kind: 'focus-bolt',
-        x: fighter.x + fighter.facing * 46,
-        y: fighter.y - 12 + shot.y,
-        vx: fighter.facing * (shot.speed + tier),
-        vy: shot.y * 0.025,
-        life: 78,
-        radius,
-        color,
-        power: power * shot.powerScale,
-      });
-    }
-  }
-  spawnParticles(fighter.x + fighter.facing * 44, fighter.y - 12, color, 12 + tier * 5);
+function getFighterMoveset(fighter) {
+  return WEAPON_MOVESETS[fighter.hatId] || DEFAULT_MOVESET;
 }
+
+function performChargedAttack(fighter, input, chargeFrames) {
+  if (fighter.attackCooldown > 0) return;
+  const move = getFighterMoveset(fighter).charged;
+  const chargeRatio = Math.min(1, chargeFrames / CHARGED_ATTACK.maximumFrames);
+  if (move.type === 'dash') return performChargedDash(fighter, move, chargeRatio);
+  if (move.type === 'boomerang') return performChargedBoomerang(fighter, move, chargeRatio);
+  if (move.type === 'stretch' || move.type === 'present' || move.type === 'droid') {
+    return performChargedShot(fighter, move, chargeRatio, input);
+  }
+  if (move.type === 'debuff') return performChargedDebuff(fighter, move);
+  if (move.type === 'tree') return plantGrinchTree(fighter, move);
+}
+
+function startChargedMelee(fighter, attackType, move, warmup = 0) {
+  startAttack(fighter, attackType, 20, warmup, move.cooldown);
+  fighter.attackActiveTimer = warmup ? 0 : COMBAT.activeFrames;
+}
+
+function performChargedDash(fighter, move, chargeRatio) {
+  startChargedMelee(fighter, 'charged-dash', move);
+  const distance = CHARGED_ATTACK.dashMinimumDistance
+    + (CHARGED_ATTACK.dashMaximumDistance - CHARGED_ATTACK.dashMinimumDistance) * chargeRatio;
+  fighter.vx = fighter.facing * distance / CHARGED_ATTACK.dashTravelFrames;
+  fighter.chargedDashTimer = CHARGED_ATTACK.dashTravelFrames;
+}
+
+function performChargedBoomerang(fighter, move, chargeRatio) {
+  const projectile = createWeaponProjectile(fighter, move, chargeRatio);
+  projectile.kind = 'boomerang';
+  projectile.life = CHARGED_ATTACK.boomerangLife + chargeRatio * CHARGED_ATTACK.boomerangChargeLife;
+  projectile.turnAfter = projectile.life / 2;
+  projectile.initialSpeed = projectile.vx;
+  projectile.pierce = true;
+  runtime.game.projectiles.push(projectile);
+  setChargedAttackCooldown(fighter, move.cooldown);
+}
+
+function performChargedShot(fighter, move, chargeRatio, input) {
+  const projectile = createWeaponProjectile(fighter, move, chargeRatio, input);
+  projectile.vx = fighter.facing * (move.speed + chargeRatio * CHARGED_ATTACK.projectileSpeedBonus)
+    * (input.up || input.down ? 0.72 : 1);
+  if (input.up) projectile.vy = -(move.speed + chargeRatio * CHARGED_ATTACK.projectileSpeedBonus) * 0.72;
+  if (input.down) projectile.vy = (move.speed + chargeRatio * CHARGED_ATTACK.projectileSpeedBonus) * 0.72;
+  projectile.life = COMBAT.weaponProjectileLife + chargeRatio * CHARGED_ATTACK.projectileChargeLife;
+  projectile.scale = move.type === 'present' ? 1 + chargeRatio * CHARGED_ATTACK.presentScaleBonus : 1;
+  projectile.radius = move.radius + chargeRatio
+    * (move.type === 'present' ? CHARGED_ATTACK.presentRadiusBonus : CHARGED_ATTACK.projectileRadiusBonus);
+  projectile.power = move.damage + chargeRatio * CHARGED_ATTACK.projectileDamageBonus;
+  projectile.gravity = move.type === 'droid' ? CHARGED_ATTACK.droidGravity : 0;
+  projectile.spriteType = move.type === 'droid' ? 'charged' : '';
+  if (move.type === 'droid') projectile.showWeaponSprite = true;
+  projectile.special = true;
+  if (move.type === 'stretch') {
+    projectile.pierce = true;
+    projectile.returning = false;
+    projectile.turnAfter = CHARGED_ATTACK.stretchTurnFrames;
+    projectile.pullOnReturn = true;
+    projectile.returnHitIds = [];
+  }
+  runtime.game.projectiles.push(projectile);
+  setChargedAttackCooldown(fighter, move.cooldown);
+}
+
+function performChargedDebuff(fighter, move) {
+  startChargedMelee(fighter, 'charged-klin', move);
+}
+
+function plantGrinchTree(fighter, move) {
+  runtime.game.treeZones.push({ ownerId: fighter.id, x: fighter.x,
+    y: runtime.game.stageLayout.floorY - CHARGED_ATTACK.treeYOffset,
+    radius: CHARGED_ATTACK.treeRadius, life: CHARGED_ATTACK.treeDuration });
+  setChargedAttackCooldown(fighter, move.cooldown);
+  spawnParticles(fighter.x, runtime.game.stageLayout.floorY - CHARGED_ATTACK.treeParticleYOffset,
+    '#70d778', CHARGED_ATTACK.treeParticleCount);
+}
+
+function setChargedAttackCooldown(fighter, cooldown) {
+  fighter.attackCooldown = cooldown;
+  runtime.pendingGameEvents.push({ type: 'attack' });
+}
+
+function createWeaponProjectile(fighter, move, chargeRatio, input = {}) {
+  const accessory = runtime.accessories.find((candidate) => candidate.id === fighter.hatId);
+  const forwardOffset = accessory?.projectileOriginX === undefined ? COMBAT.weaponProjectileForwardOffset : 0;
+  const projectileX = fighter.x + fighter.facing * ((accessory?.projectileOriginX ?? accessory?.weaponOffsetX ?? COMBAT.jabRange)
+    + forwardOffset);
+  const projectileY = fighter.y + (accessory?.projectileOriginY ?? accessory?.weaponOffsetY ?? COMBAT.attackOriginYOffset);
+  const projectile = {
+    ownerId: fighter.id,
+    kind: fighter.hatId === 'leia' ? 'bullet' : 'weapon-projectile',
+    weaponId: fighter.hatId,
+    x: projectileX,
+    y: projectileY,
+    vx: fighter.facing * (move.speed || 8) * (input.up || input.down ? 0.72 : 1),
+    vy: input.up ? -(move.speed || 8) * 0.72 : input.down ? (move.speed || 8) * 0.72 : 0,
+    life: COMBAT.weaponProjectileLife,
+    radius: move.radius || 13,
+    color: move.color || '#ffe17b',
+    power: move.damage || 7,
+    gravity: move.gravity || 0,
+    hitIds: [],
+    showWeaponSprite: fighter.hatId !== 'leia',
+    special: false,
+  };
+  spawnParticles(projectileX, projectileY, projectile.color, 10 + Math.round(chargeRatio * 5));
+  return projectile;
+}
+
 function advanceFighterPhysics(fighter, deltaTime) {
   const previousX = fighter.x;
   const previousY = fighter.y;
@@ -1024,6 +1190,7 @@ function landOnPlatform(fighter, platform, previousY, wasGrounded) {
   fighter.vy = 0;
   fighter.grounded = true;
   fighter.groundedPlatformY = platform.y;
+  if (!wasGrounded) triggerLuffySlam(fighter);
 }
 function landOnMainStage(fighter, previousY, wasGrounded) {
   const stage = runtime.game.stageLayout;
@@ -1036,6 +1203,7 @@ function landOnMainStage(fighter, previousY, wasGrounded) {
   fighter.vy = 0;
   fighter.grounded = true;
   fighter.groundedPlatformY = null;
+  if (!wasGrounded) triggerLuffySlam(fighter);
 }
 function updateFighterAnimationTimers(fighter, deltaTime) {
   if (fighter.grounded) fighter.jumpCount = 0;
@@ -1110,6 +1278,11 @@ function updateStageHazard(deltaTime) {
     if (game.hazard.type === 'surge' && fighter.grounded) fighter.vx += game.hazard.direction * MATCH_OPTIONS.hazardPush * 0.55 * deltaTime;
   }
 }
+
+function updateTreeZones(deltaTime) {
+  for (const tree of runtime.game.treeZones || []) tree.life = Math.max(0, tree.life - deltaTime);
+  runtime.game.treeZones = (runtime.game.treeZones || []).filter((tree) => tree.life > 0);
+}
 function updateProjectiles(deltaTime) {
   for (const projectile of runtime.game.projectiles) {
     if (projectile.life <= 0) continue;
@@ -1123,11 +1296,11 @@ function updateProjectiles(deltaTime) {
     }
     const previousY = projectile.y;
     projectile.x += projectile.vx;
-    if (projectile.kind === 'bomb' || projectile.kind === 'banana') {
-      projectile.vy += 0.12 * deltaTime;
-    }
+    if (projectile.kind === 'bomb' || projectile.kind === 'banana') projectile.vy += 0.12 * deltaTime;
+    if (projectile.gravity) projectile.vy += projectile.gravity * deltaTime;
     projectile.y += (projectile.vy || 0) * deltaTime;
     projectile.life -= deltaTime;
+    updateReturningProjectile(projectile);
     const owner = runtime.game.entities.find((fighter) => fighter.id === projectile.ownerId);
     if (!owner) continue;
     if (hitSmashBall(owner, 'projectile', projectile.radius + 5)) {
@@ -1136,17 +1309,49 @@ function updateProjectiles(deltaTime) {
     }
     for (const target of runtime.game.entities) {
       if (target.id === owner.id || target.eliminated || target.respawn > 0 || target.invuln > 0) continue;
+      const alreadyHit = projectile.hitIds?.includes(target.id);
+      if (alreadyHit && !(projectile.pullOnReturn && projectile.returning
+          && !projectile.returnHitIds.includes(target.id))) continue;
       const overlapsX = Math.abs(target.x - projectile.x) < projectile.radius + COMBAT.projectileHitWidth;
       const overlapsY = Math.abs(target.y - projectile.y) < projectile.radius + COMBAT.projectileHitHeight;
       if (!overlapsX || !overlapsY) continue;
-      applyHit(owner, target, projectile.power, projectile.kind !== 'bullet', '', Math.min(previousY, projectile.y), ITEMS.weaponStrengthScale);
+      if (alreadyHit) {
+        pullTargetTowardFighter(owner, target);
+        projectile.returnHitIds.push(target.id);
+        continue;
+      }
+      const isSpecialProjectile = projectile.special ?? projectile.kind !== 'bullet';
+      const projectileStrengthScale = projectile.weaponId
+        ? isSpecialProjectile ? COMBAT.specialStrengthDamageScale : COMBAT.normalStrengthDamageScale
+        : ITEMS.weaponStrengthScale;
+      applyHit(owner, target, projectile.power, isSpecialProjectile, '', Math.min(previousY, projectile.y),
+        projectileStrengthScale);
+      if (projectile.pullOnReturn && projectile.returning) {
+        pullTargetTowardFighter(owner, target);
+        projectile.returnHitIds.push(target.id);
+      }
       spawnParticles(projectile.x, projectile.y, projectile.color, 16);
+      if (projectile.pierce) {
+        projectile.hitIds.push(target.id);
+        continue;
+      }
       projectile.life = 0;
       break;
     }
     if (projectile.x < 25 || projectile.x > runtime.game.stageLayout.width - 25) projectile.life = 0;
   }
   runtime.game.projectiles = runtime.game.projectiles.filter((projectile) => projectile.life > 0);
+}
+
+function pullTargetTowardFighter(owner, target) {
+  target.vx = Math.sign(owner.x - target.x) * CHARGED_ATTACK.luffyPullSpeed;
+  target.vy = CHARGED_ATTACK.luffyPullLift;
+}
+
+function updateReturningProjectile(projectile) {
+  if (!projectile.turnAfter || projectile.returning || projectile.life > projectile.turnAfter) return;
+  projectile.returning = true;
+  projectile.vx = -Math.sign(projectile.initialSpeed || projectile.vx) * Math.abs(projectile.initialSpeed || projectile.vx);
 }
 
 function updateIsaacThrowable(projectile, deltaTime) {
@@ -1246,10 +1451,14 @@ function resetTraining() {
     fighter.comboStep = 0;
     fighter.comboWindow = 0;
     fighter.attackCooldown = 0;
-    fighter.specialCooldown = 0;
     fighter.gustBoostTimer = 0;
     fighter.overshield = 0;
     fighter.overshieldDelay = 0;
+    fighter.chargeFrames = 0;
+    fighter.chargedDashTimer = 0;
+    fighter.debuffTimer = 0;
+    fighter.damageOutputScale = 1;
+    fighter.knockbackOutputScale = 1;
     fighter.isaacSlowTimer = 0;
     fighter.attackWarmup = 0;
     fighter.attackActiveTimer = 0;
@@ -1262,6 +1471,7 @@ function resetTraining() {
     fighter.vy = 0;
   }
   game.projectiles = [];
+  game.treeZones = [];
   game.items = [];
   game.particles = [];
   game.koEffects = [];

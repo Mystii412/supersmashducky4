@@ -1,13 +1,49 @@
 // Canvas presentation layer for the live match. It reads the current runtime
 // state and draws stage art, duck sprites and poses, combat effects, items,
 // and overlays; game rules and networking are handled by separate modules.
-import { ARENA, CAMERA, ITEMS, KO_EFFECT, SPAWN_PLATFORM, VFX, getStageLayout } from '../config.js';
+import { ARENA, CAMERA, ITEMS, KO_EFFECT, SPAWN_PLATFORM, SPRITE_SHEET, VFX, getStageLayout } from '../config.js';
 import { drawStageBackground } from './stage-art.js';
 
-export function createBattleRenderer({ runtime, querySelector, backgroundImages, spriteCache }) {
+export function createBattleRenderer({ runtime, querySelector, backgroundImages, spriteCache, getSpriteKey, accessoryImages, accessories, getVisibleBounds }) {
   const renderImages = new Map();
   let cameraLeft = 0;
   let cameraZoom = 1;
+
+  function drawGrinchTrees(context, treeZones = []) {
+    for (const tree of treeZones || []) drawGrinchTree(context, tree);
+  }
+
+  function drawGrinchTree(context, tree) {
+    context.save();
+    context.globalAlpha = Math.min(1, tree.life / 90);
+    context.translate(tree.x, tree.y);
+    context.fillStyle = '#62d97518';
+    context.strokeStyle = '#79e99466';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(0, 19, tree.radius, 19, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.shadowColor = '#62d975';
+    context.shadowBlur = 18;
+    context.fillStyle = '#7a4a2a';
+    context.fillRect(-5, 2, 10, 20);
+    context.fillStyle = '#147647';
+    for (let branch = 0; branch < 3; branch += 1) {
+      const top = -58 + branch * 22;
+      context.beginPath();
+      context.moveTo(0, top);
+      context.lineTo(-25 + branch * 5, top + 31);
+      context.lineTo(25 - branch * 5, top + 31);
+      context.closePath();
+      context.fill();
+    }
+    context.fillStyle = '#ffe57a';
+    context.beginPath();
+    context.arc(0, -59, 5, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
 
   function drawBattle() {
     const canvas = querySelector('#arenaCanvas');
@@ -28,11 +64,13 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     drawStageBackground(context, stage, backgroundImages, time);
     drawStageHazard(context, runtime.game.hazard, stage, time);
     drawStagePlatforms(context, stage);
+    drawGrinchTrees(context, runtime.game.treeZones);
     drawSpawnPlatforms(context, runtime.game.entities);
     drawSmashBall(context, runtime.game.smashBall);
     drawItems(context, runtime.game.items);
     drawProjectiles(context, runtime.game.projectiles);
     drawFighters(context, runtime.game.entities);
+    drawWeaponProjectiles(context, runtime.game.projectiles);
     drawParticles(context, runtime.game.particles);
 
     // The outer save/restore contains the shake transform and any canvas state changes.
@@ -260,6 +298,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
       drawThrownItem(context, projectile);
       return;
     }
+    if (projectile.weaponId && projectile.showWeaponSprite !== false) return;
     const glow = context.createRadialGradient(
       projectile.x - 4, projectile.y - 5, 2,
       projectile.x, projectile.y, projectile.radius + 5,
@@ -289,6 +328,44 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     context.arc(projectile.x, projectile.y, projectile.radius * 0.58, 0, Math.PI * 2);
     context.stroke();
     context.restore();
+  }
+
+  function drawWeaponProjectiles(context, projectiles = []) {
+    for (const projectile of projectiles) {
+      if (projectile.weaponId && projectile.showWeaponSprite !== false) drawWeaponProjectile(context, projectile);
+    }
+  }
+
+  function drawWeaponProjectile(context, projectile) {
+    const imageKind = projectile.spriteType === 'charged' ? 'charged' : 'weapon';
+    const image = accessoryImages.get(`${imageKind}:${projectile.weaponId}`);
+    if (!image?.complete) return false;
+    const accessory = accessories.find((candidate) => candidate.id === projectile.weaponId);
+    const bounds = getVisibleBounds(image, `${imageKind}:${projectile.weaponId}`);
+    const maxWidth = projectile.spriteType === 'charged' ? 64 : projectile.weaponId === 'santa' ? 68 : 62;
+    const maxHeight = projectile.spriteType === 'charged' ? 62 : projectile.weaponId === 'klin' ? 76 : 68;
+    const scale = Math.min(maxWidth / bounds.width, maxHeight / bounds.height)
+      * (projectile.scale || 1) * (accessory?.weaponScale || 1);
+    context.save();
+    context.translate(projectile.x, projectile.y);
+    if (projectile.weaponId === 'klin' || projectile.spriteType === 'charged'
+        || projectile.kind === 'boomerang') context.rotate(Math.atan2(projectile.vy, projectile.vx));
+    if (accessory?.weaponFlipX) context.scale(-1, 1);
+    context.shadowColor = projectile.color;
+    context.shadowBlur = 14;
+    context.drawImage(
+      image,
+      bounds.left,
+      bounds.top,
+      bounds.width,
+      bounds.height,
+      -bounds.width * scale / 2,
+      -bounds.height * scale / 2,
+      bounds.width * scale,
+      bounds.height * scale,
+    );
+    context.restore();
+    return true;
   }
 
   function drawIsaacPuddle(context, puddle) {
@@ -775,28 +852,75 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
   }
 
   function drawFighterArtwork(context, fighter, duck, pose) {
-    const spriteData = duck && spriteCache.get(duck.id);
+    const spriteKey = duck && getSpriteKey(duck.id, fighter.hatId || '');
+    const spriteData = spriteKey && spriteCache.get(spriteKey);
     if (!spriteData) {
       drawFallbackDuck(context, fighter, pose);
       return;
     }
 
     // Reuse decoded sprite images; rebuilding an Image from its data URL every frame is costly.
-    if (!renderImages.has(duck.id)) {
+    if (!renderImages.has(spriteKey)) {
       const image = new Image();
       image.src = spriteData;
-      renderImages.set(duck.id, image);
+      renderImages.set(spriteKey, image);
     }
-    const image = renderImages.get(duck.id);
+    const image = renderImages.get(spriteKey);
     if (!image.complete) return;
 
     if (fighter.jumpStyle >= 2 && fighter.jumpPose > 0) {
-      drawJumpTrails(context, fighter, pose, image);
+      drawJumpTrails(context, fighter, pose, image, !!fighter.hatId);
     }
-    drawDuckSprite(context, fighter, pose, image);
+    drawEquippedBackpack(context, fighter, pose);
+    drawDuckSprite(context, fighter, pose, image, !!fighter.hatId);
+    drawEquippedWeapon(context, fighter, pose);
   }
 
-  function drawJumpTrails(context, fighter, pose, image) {
+  function drawEquippedBackpack(context, fighter, pose) {
+    const backpack = accessoryImages.get(`backpack:${fighter.hatId}`);
+    if (!backpack?.complete) return;
+    const bounds = getVisibleBounds(backpack, `backpack:${fighter.hatId}`);
+    const scale = Math.min(58 / bounds.width, 66 / bounds.height);
+    context.save();
+    context.translate(fighter.x + pose.lunge * fighter.facing, fighter.y + pose.bob);
+    context.scale(fighter.facing, 1);
+    context.rotate(pose.tilt);
+    context.scale(pose.scaleX, pose.scaleY);
+    context.drawImage(backpack, bounds.left, bounds.top, bounds.width, bounds.height,
+      -30 - bounds.width * scale / 2, 11 - bounds.height * scale / 2,
+      bounds.width * scale, bounds.height * scale);
+    context.restore();
+  }
+
+  function drawEquippedWeapon(context, fighter, pose) {
+    if (!fighter.hatId || (!fighter.attackType && fighter.hatId !== 'leia')) return;
+    const accessory = accessories.find((candidate) => candidate.id === fighter.hatId);
+    const weapon = accessory && accessoryImages.get(`weapon:${accessory.id}`);
+    if (!weapon?.complete) return;
+    const bounds = getVisibleBounds(weapon, `weapon:${accessory.id}`);
+    const scale = Math.min(108 / bounds.width, 138 / bounds.height) * accessory.weaponScale;
+    const width = bounds.width * scale;
+    const height = bounds.height * scale;
+    context.save();
+    context.translate(
+      fighter.x + pose.lunge * fighter.facing + accessory.weaponPivotX,
+      fighter.y + pose.bob + accessory.weaponPivotY,
+    );
+    context.scale(fighter.facing, 1);
+    const progress = fighter.attackDuration ? 1 - fighter.attackTimer / fighter.attackDuration : 0.5;
+    const swingDirection = fighter.attackType.includes('up') ? -1 : fighter.attackType.includes('down') ? 1 : 0;
+    const weaponAngle = fighter.attackType
+      ? pose.tilt + swingDirection + (progress - 0.5) * accessory.weaponSwingAngle
+      : 0;
+    context.rotate(weaponAngle);
+    context.scale(pose.scaleX, pose.scaleY);
+    context.translate(accessory.weaponOffsetX - accessory.weaponPivotX, accessory.weaponOffsetY - accessory.weaponPivotY);
+    if (accessory.weaponFlipX) context.scale(-1, 1);
+    context.drawImage(weapon, bounds.left, bounds.top, bounds.width, bounds.height, -width / 2, -height / 2, width, height);
+    context.restore();
+  }
+
+  function drawJumpTrails(context, fighter, pose, image, hasHat) {
     const trailCount = fighter.jumpStyle === 3 ? 3 : 1;
     for (let trailIndex = trailCount; trailIndex > 0; trailIndex--) {
       context.save();
@@ -808,20 +932,29 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
       context.scale(fighter.facing, 1);
       context.rotate(pose.tilt - trailIndex * 0.12);
       context.scale(pose.scaleX, pose.scaleY);
-      context.drawImage(image, -46, -47, 92, 86);
+      drawDuckImage(context, image, hasHat);
       context.restore();
     }
   }
 
-  function drawDuckSprite(context, fighter, pose, image) {
+  function drawDuckSprite(context, fighter, pose, image, hasHat) {
     context.save();
     context.translate(fighter.x + pose.lunge * fighter.facing, fighter.y + pose.bob);
     // Mirroring the sprite also mirrors the swing pose to match the fighter's facing.
     context.scale(fighter.facing, 1);
     context.rotate(pose.tilt);
     context.scale(pose.scaleX, pose.scaleY);
-    context.drawImage(image, -46, -47, 92, 86);
+    drawDuckImage(context, image, hasHat);
     context.restore();
+  }
+
+  function drawDuckImage(context, image, hasHat) {
+    const hatScale = (SPRITE_SHEET.canvasHeight + 92) / SPRITE_SHEET.canvasHeight;
+    const hatDisplayHeight = 86 * hatScale;
+    const hatTopOffset = 92 * hatDisplayHeight / (SPRITE_SHEET.canvasHeight + 92);
+    const hatWidthScale = (SPRITE_SHEET.canvasWidth + 60) / SPRITE_SHEET.canvasWidth;
+    context.drawImage(image, hasHat ? -57.5 : -46, hasHat ? -47 - hatTopOffset : -47,
+      hasHat ? 92 * hatWidthScale : 92, hasHat ? hatDisplayHeight : 86);
   }
 
   function drawFallbackDuck(context, fighter, pose) {
@@ -840,6 +973,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
   }
 
   function drawAttackArc(context, fighter, progress, lunge) {
+    if (fighter.hatId) return;
     const hasSwing = fighter.attackType.startsWith('jab')
       || fighter.attackType.startsWith('smash')
       || fighter.attackType === 'special';
@@ -889,19 +1023,20 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
   }
 
   function drawFighterLabel(context, fighter) {
+    const labelY = fighter.y - (fighter.hatId ? 91 : 57);
     context.fillStyle = '#f4f6ed';
     context.font = '900 13px system-ui,sans-serif';
     context.lineWidth = 3;
     context.strokeStyle = '#13212c';
-    context.strokeText(fighter.name, fighter.x, fighter.y - 57);
-    context.fillText(fighter.name, fighter.x, fighter.y - 57);
+    context.strokeText(fighter.name, fighter.x, labelY);
+    context.fillText(fighter.name, fighter.x, labelY);
     context.fillStyle = fighter.color;
     context.beginPath();
-    context.arc(fighter.x, fighter.y - 73, 11, 0, Math.PI * 2);
+    context.arc(fighter.x, labelY - 16, 11, 0, Math.PI * 2);
     context.fill();
     context.fillStyle = '#fff';
     context.font = '900 11px system-ui,sans-serif';
-    context.fillText(`P${fighter.slot}`, fighter.x, fighter.y - 69);
+    context.fillText(`P${fighter.slot}`, fighter.x, labelY - 12);
     if (fighter.weapon?.ammo > 0) drawWeaponIcon(context, fighter);
   }
 

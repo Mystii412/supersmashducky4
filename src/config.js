@@ -10,6 +10,15 @@ export const SHEETS = {
   normal: 'assets/sprites/Duck_Sprites_Heads_Normal.png',
   derpy: 'assets/sprites/Duck_Sprites_Heads_Derpy.png',
 };
+export const ACCESSORY_HATS = [
+  { id: 'vader', name: 'Vader', hat: 'assets/sprites/hats/vader.png', weapon: 'assets/sprites/weapon/vader saber.png', flipX: false, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'straw-hat', name: 'Straw Hat', hat: 'assets/sprites/hats/straw hat.png', weapon: 'assets/sprites/weapon/luffy punch.png', flipX: true, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'santa', name: 'Santa', hat: 'assets/sprites/hats/santer.png', weapon: 'assets/sprites/weapon/santa present.png', backpack: 'assets/sprites/weapon/santasack.png', projectileOriginX: -30, projectileOriginY: -20, flipX: true, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'leia', name: 'Leia', hat: 'assets/sprites/hats/leia.png', weapon: 'assets/sprites/weapon/leia gun.png', chargedProjectile: 'assets/sprites/weapon/r2d2.png', flipX: false, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'klin', name: 'Klin', hat: 'assets/sprites/hats/klin.png', weapon: 'assets/sprites/weapon/klins chair.png', flipX: true, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+  { id: 'grinch', name: 'Grinch', hat: 'assets/sprites/hats/ginc.png', weapon: 'assets/sprites/weapon/grinch candy cane.png', flipX: false, hatAnchorX: 86, hatAnchorY: 6, hatScale: 1, weaponPivotX: 0, weaponPivotY: 0, weaponOffsetX: 36, weaponOffsetY: -12, weaponScale: 1, weaponSwingAngle: 2.2, weaponFlipX: false },
+];
+export const DEV_MENU_ACCESS_SEQUENCE = ['d', 'u', 'c', 'k', 'd', 'e', 'v'];
 export const SPRITE_SHEET = { sourceWidth: 500, cellHeight: 356.25, canvasWidth: 240, canvasHeight: 224, scale: 2 };
 export const COLORS = {
   red: '#c81916', green: '#8bee00', yellow: '#f0e88d', purple: '#a000ee',
@@ -218,6 +227,8 @@ export const COMBAT = {
   attackOriginYOffset: -8,
   projectileHitWidth: 26,
   projectileHitHeight: 28,
+  weaponProjectileLife: 76,
+  weaponProjectileForwardOffset: 12,
   jabHitHeight: 58,
   targetHalfWidth: 30,
   targetHalfHeight: 30,
@@ -277,6 +288,7 @@ export const GUARD = {
   maximum: 100,
   minimumActivation: 30,
   regenerationPerFrame: 0.1,
+  focusRegenerationBonus: 1,
   drainPerFrame: 0.17,
   normalHitDrain: 24,
   specialHitDrain: 35,
@@ -299,20 +311,54 @@ export const VFX = {
   smashBallRainbowRadius: 19,
   smashBallRainbowRotationMs: 900,
 };
-export const SPECIAL = {
-  focusGain: 4,
-  focusStatGain: 0.14,
-  focusCosts: [45, 70, 95],
-  projectilePowers: [8, 12, 17],
-  projectileRadii: [14, 19, 25],
-  cooldown: 96,
-  groundWaveSpeed: 6,
-  upwardBoost: 7,
-  upwardProjectileSpeed: 8,
-  upwardProjectileLife: 48,
-  downwardProjectileSpeed: 7,
-  downwardProjectileLife: 30,
-  groundWaveLife: 54,
+export const DEFAULT_MOVESET = {
+  light: {},
+  heavy: { damage: 10, range: 66, duration: 31, warmup: 8, cooldown: 40 },
+  charged: { type: 'dash', damage: 12, cooldown: 48 },
+};
+export const CHARGED_ATTACK = {
+  maximumFrames: 180,
+  minimumFrames: 12,
+  dashMinimumDistance: 70,
+  dashMaximumDistance: 220,
+  dashTravelFrames: 12,
+  boomerangLife: 90,
+  boomerangChargeLife: 36,
+  projectileChargeLife: 72,
+  projectileSpeedBonus: 3,
+  presentScaleBonus: 0.9,
+  presentRadiusBonus: 12,
+  projectileRadiusBonus: 6,
+  projectileDamageBonus: 7,
+  klinDebuffDuration: 600,
+  klinDamageScale: 0.7,
+  klinKnockbackScale: 0.7,
+  treeDuration: 600,
+  treeRadius: 142,
+  treeDamageScale: 0.65,
+  treeKnockbackScale: 0.7,
+  luffyWaveSpeed: 7,
+  luffyWaveLife: 42,
+  luffyWaveRadius: 20,
+  luffyWaveDamage: 9,
+  luffyPullSpeed: 3.2,
+  luffyPullLift: 0,
+  luffySlamDuration: 150,
+  luffySlamFallSpeed: 9,
+  stretchTurnFrames: 38,
+  treeYOffset: 22,
+  treeParticleYOffset: 50,
+  treeParticleCount: 20,
+  treeFadeFrames: 90,
+  droidGravity: 0.12,
+};
+export const WEAPON_MOVESETS = {
+  vader: { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'boomerang', damage: 13, speed: 9, radius: 15, color: '#ff3d35', cooldown: 54 } },
+  'straw-hat': { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'stretch', damage: 13, speed: 13, radius: 17, color: '#ffd16a', cooldown: 52 } },
+  santa: { light: { damage: 5, range: 48, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#e9483e' } }, heavy: { damage: 15, range: 72, duration: 38, warmup: 11, cooldown: 48 }, charged: { type: 'present', damage: 10, speed: 6, radius: 17, color: '#ef4c45', cooldown: 52 } },
+  leia: { light: { damage: 4, range: 46, duration: 12, warmup: 1, cooldown: 14, projectile: { damage: 6, speed: 12, radius: 10, color: '#ffe48a' } }, heavy: { damage: 12, range: 76, duration: 30, warmup: 7, cooldown: 36 }, charged: { type: 'droid', damage: 15, speed: 8, radius: 20, color: '#8bd9e5', cooldown: 60 } },
+  klin: { light: { damage: 5, range: 58, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#d5d0c9', gravity: 0.12 } }, heavy: { damage: 19, range: 80, duration: 42, warmup: 14, cooldown: 54 }, charged: { type: 'debuff', damage: 8, range: 78, cooldown: 60 } },
+  grinch: { light: { damage: 7, range: 84, duration: 16, warmup: 2, cooldown: 20 }, heavy: { damage: 13, range: 98, duration: 34, warmup: 8, cooldown: 40 }, charged: { type: 'tree', cooldown: 60 } },
 };
 export const KO_EFFECT = {
   lifetime: 52,
@@ -357,6 +403,6 @@ export const DEFAULT_CONTROLS = {
 export const CONTROL_LABELS = {
   left: 'Move / side attack left', right: 'Move / side attack right',
   up: 'Up / up attack', down: 'Down / drop through platform / down attack', jump: 'Jump / triple jump',
-  attack: 'Jab / aerial / use held item', smash: 'Smash attack', special: 'Focus special / Final Smash',
+  attack: 'Light attack / use held item', smash: 'Heavy attack', special: 'Hold to charge / Final Smash',
   dropItem: 'Drop held item without using it', shield: 'Shield',
 };

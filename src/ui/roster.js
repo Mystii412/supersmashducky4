@@ -7,8 +7,10 @@ export function createRosterUI({
   querySelectorAll,
   getCurrentPlayer,
   getDuckGraphic,
+  accessories,
   escapeHtml,
   selectDuckForPlayer,
+  selectHatForPlayer,
 }) {
   function getPlayersSelectingDuck(duckId) {
     return runtime.players.filter((player) => player.duckId === duckId);
@@ -71,7 +73,8 @@ export function createRosterUI({
     const unavailableClass = canSelectDuck ? '' : 'unavailable';
     const disabledAttribute = canSelectDuck ? '' : 'disabled';
     const ownerColor = owners[0]?.color || '#e8bd55';
-    return `<button type="button" class="duck-card ${isSelected ? 'selected ' : ''}${unavailableClass}" style="--card-accent:${ownerColor}" data-duck="${escapeHtml(duck.id)}" ${disabledAttribute} aria-label="${escapeHtml(duck.name)}${isLockedTestDuck ? ' code locked' : duck.selectable ? '' : ' unavailable'}">${selectedRibbon}${unavailableLabel}<span class="duck-art">${getDuckGraphic(duck)}</span><span class="duck-name">${escapeHtml(duck.name)}</span></button>`;
+    const accessoryClass = owners[0]?.hatId ? 'has-accessory' : '';
+    return `<button type="button" class="duck-card ${isSelected ? 'selected ' : ''}${unavailableClass} ${accessoryClass}" style="--card-accent:${ownerColor}" data-duck="${escapeHtml(duck.id)}" ${disabledAttribute} aria-label="${escapeHtml(duck.name)}${isLockedTestDuck ? ' code locked' : duck.selectable ? '' : ' unavailable'}">${selectedRibbon}${unavailableLabel}<span class="duck-art">${getDuckGraphic(duck, owners[0]?.hatId || '')}</span><span class="duck-name">${escapeHtml(duck.name)}</span></button>`;
   }
 
   function renderDuckDetails(duck) {
@@ -81,19 +84,34 @@ export function createRosterUI({
     const isLockedTestDuck = duck.testOnly && !runtime.testDuckAccessUnlocked;
     const profileLabel = isLockedTestDuck ? 'Test duck · code locked' : duck.selectable ? 'Fighter profile' : 'Unavailable fighter';
     const statusLabel = isLockedTestDuck ? 'LOCKED' : owners ? `PICKED ${owners}` : duck.derpy ? 'DERPY' : 'READY';
-    const signatureMove = getSignatureMove(duck.id);
+    const currentPlayer = getCurrentPlayer();
+    const selectedHatId = currentPlayer?.duckId === duck.id ? currentPlayer.hatId || '' : '';
+    const canEquipHat = currentPlayer?.duckId === duck.id;
+    const selectedAccessory = accessories.find((accessory) => accessory.id === selectedHatId);
+    const hatChoices = accessories.filter((accessory) => (
+      runtime.hatAccessUnlocked || duck.ownedHats.includes(accessory.id)
+    ));
+    const hatControls = hatChoices.length ? `<div class="hat-choices"><span>HATS</span>${hatChoices.map((accessory) => `<button type="button" data-hat="${accessory.id}" class="hat-choice ${selectedHatId === accessory.id ? 'selected' : ''}" aria-label="Equip ${escapeHtml(accessory.name)}" title="${escapeHtml(accessory.name)}" ${canEquipHat ? '' : 'disabled'}><img class="${accessory.flipX ? 'flipped' : ''}" src="${accessory.hat}" alt=""></button>`).join('')}${selectedHatId ? '<button type="button" data-hat="" class="hat-unequip" aria-label="Unequip hat" title="Unequip hat" ' + (canEquipHat ? '' : 'disabled') + '>Unequip</button>' : ''}</div>` : '';
     const missingData = duck.selectable
       ? ''
       : `<div class="detail-bio" style="color:#ff9389;margin-top:9px">Missing required ${escapeHtml(duck.missing.join(' and '))} data.</div>`;
     querySelector('#detailsPanel').innerHTML = `
       <div class="details-top"><span class="details-kicker">${profileLabel}</span><span class="step-tag" style="font-size:8px">${statusLabel}</span></div>
-      <div class="detail-art">${getDuckGraphic(duck)}</div>
+      <div class="detail-art ${selectedHatId ? 'has-hat' : ''}">${getDuckGraphic(duck, selectedHatId)}</div>
       <h3 class="detail-name">${escapeHtml(duck.name)}</h3>
       <div class="detail-creator">Built by ${escapeHtml(duck.creator)}</div>
       <p class="detail-bio">${escapeHtml(duck.description || 'No description provided.')}</p>
-      <div class="detail-creator">Signature special · ${signatureMove}</div>
+      <div class="detail-creator">Light · Heavy · Charged attack</div>
+      ${selectedAccessory ? `<div class="detail-creator">${escapeHtml(selectedAccessory.name)} moveset equipped</div>` : ''}
+      ${hatControls}
       <div class="stats">${renderStatRow(duck, 'Strength', 'strength')}${renderStatRow(duck, 'Health', 'health')}${renderStatRow(duck, 'Focus', 'focus')}</div>
       ${missingData}`;
+    for (const button of querySelectorAll('#detailsPanel [data-hat]')) {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        selectHatForPlayer(duck, button.dataset.hat);
+      });
+    }
   }
 
   function renderStatRow(duck, label, statName) {
@@ -104,7 +122,7 @@ export function createRosterUI({
     const descriptions = {
       strength: 'Each Strength point adds 0.38 damage to normal melee/blaster hits and 0.65 to specials/other projectiles. Final Smash adds 0.8 per point, up to +24.',
       health: 'Reduces normal hit damage by 3% per point, up to 42%. Final Smash damage reduction is 2% per point, up to 35%.',
-      focus: 'Each Focus point adds 0.14 focus gained per hit. It also adds 1/30 run speed, up to +1.2.',
+      focus: 'Focus increases shield regeneration speed, up to twice the base rate.',
     };
     const description = descriptions[statName] || '';
     const meterClass = statName === 'health' || statName === 'focus' ? `meter-${statName}` : '';
@@ -131,12 +149,6 @@ export function createRosterUI({
     trainingButton.disabled = !currentPlayer?.duckId || runtime.game.active;
   }
 
-  function getSignatureMove(duckId) {
-    let hash = 0;
-    for (const character of String(duckId)) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-    return ['Steady Bolt', 'Twin Feather Shot', 'Heavy Feather Bolt'][hash % 3];
-  }
-
   function renderPlayerSlot(player, index) {
     const slotNumber = index + 1;
     if (!player) {
@@ -146,6 +158,7 @@ export function createRosterUI({
     const offline = player.online === false;
     const status = `${offline ? ' ? RECONNECTING' : ''}${player.ready ? '<span class="ps-ready">READY</span>' : ''}`;
     const selectedDuck = runtime.ducks.find((duck) => duck.id === player.duckId);
+    if (selectedDuck) getDuckGraphic(selectedDuck, player.hatId || '');
     const duckName = player.duckId ? escapeHtml(selectedDuck?.name || 'Selected duck') : 'Choose a duck?';
     return `<div class="player-slot ${player.id === runtime.myPlayerId ? 'me ' : ''}${offline ? 'offline' : ''}" data-number="${slotNumber}" style="--pcolor:${player.color}"><span class="ps-name">${name}${status}</span><span class="ps-duck">${duckName}</span></div>`;
   }
