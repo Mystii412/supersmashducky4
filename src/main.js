@@ -10,8 +10,9 @@ import { createControlSettings } from './ui/controls.js';
 import { createPlatformEditor } from './ui/platform-editor.js';
 import { createRosterUI } from './ui/roster.js';
 import { createAudioFeedback } from './ui/audio.js';
+import { createAccessoryEditor } from './ui/accessory-editor.js';
 import {
-  API_URL, ARENA, BATTLE_MODES, COLORS, CONTROL_LABELS, DEFAULT_CONTROLS, GUARD, ITEMS, MAP_EDITOR_ACCESS_SEQUENCE, MATCH_OPTIONS, SHEETS, SPRITE_SHEET, STAGES, TEST_DUCK_ACCESS_SEQUENCE, TIMING, getStageLayout, setStageGround, setStagePlatforms,
+  ACCESSORY_HATS, API_URL, ARENA, BATTLE_MODES, CHARGED_ATTACK, COLORS, CONTROL_LABELS, DEFAULT_CONTROLS, DEV_MENU_ACCESS_SEQUENCE, GUARD, ITEMS, MAP_EDITOR_ACCESS_SEQUENCE, MATCH_OPTIONS, SHEETS, SPRITE_SHEET, STAGES, TEST_DUCK_ACCESS_SEQUENCE, TIMING, getStageLayout, setStageGround, setStagePlatforms,
 } from './config.js';
 
 
@@ -70,9 +71,13 @@ let mapEditorAccessUnlocked = false;
 let mapEditorAccessProgress = 0;
 let testDuckAccessUnlocked = false;
 let testDuckAccessProgress = 0;
+let hatAccessUnlocked = false;
+let hatAccessProgress = 0;
+let devMenuAccessProgress = 0;
 let pressedKeys = new Set();
 let remoteTargets = new Map();
 const runtime = {
+  get accessories() { return accessories; },
   get ducks() { return ducks; },
   set ducks(value) { ducks = value; },
   get players() { return players; },
@@ -120,6 +125,7 @@ const runtime = {
   get showPlatforms() { return showPlatforms; },
   set showPlatforms(value) { showPlatforms = value; },
   get testDuckAccessUnlocked() { return testDuckAccessUnlocked; },
+  get hatAccessUnlocked() { return hatAccessUnlocked; },
   get pendingGameEvents() { return pendingGameEvents; },
   set matchResultRendered(value) { matchResultRendered = value; },
 };
@@ -134,15 +140,57 @@ function escapeHtml(value) {
   return toSafeString(value).replace(/[&<>"']/g, (character) => replacements[character]);
 }
 
+const ACCESSORY_SETTINGS_STORAGE_KEY = 'super-smash-ducky-accessory-settings';
+const ACCESSORY_SETTING_KEYS = [
+  'hatAnchorX', 'hatAnchorY', 'hatScale', 'flipX',
+  'weaponPivotX', 'weaponPivotY', 'weaponOffsetX', 'weaponOffsetY',
+  'weaponScale', 'weaponSwingAngle', 'weaponFlipX',
+];
+
+function loadAccessorySettings() {
+  try {
+    return JSON.parse(localStorage.getItem(ACCESSORY_SETTINGS_STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+const savedAccessorySettings = loadAccessorySettings();
+const accessories = ACCESSORY_HATS.map((accessory) => {
+  const savedSettings = savedAccessorySettings?.[accessory.id] || {};
+  const validSettings = Object.fromEntries(ACCESSORY_SETTING_KEYS
+    .filter((key) => typeof savedSettings[key] === typeof accessory[key])
+    .map((key) => [
+      key,
+      key === 'hatAnchorY' && savedSettings[key] === 6
+        ? accessory.hatAnchorY
+        : savedSettings[key],
+    ]));
+  return { ...accessory, ...validSettings };
+});
+
+function saveAccessorySettings() {
+  const settings = Object.fromEntries(accessories.map((accessory) => [
+    accessory.id,
+    Object.fromEntries(ACCESSORY_SETTING_KEYS.map((key) => [key, accessory[key]])),
+  ]));
+  try {
+    localStorage.setItem(ACCESSORY_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const duckAssets = createDuckAssets({
   sheets: SHEETS,
+  accessories,
   spriteSheet: SPRITE_SHEET,
   colors: COLORS,
   escapeHtml,
 });
 querySelector('#changeTrainingDuckButton').addEventListener('click', restartSelection);
-const { spriteLoadPromise, spriteCache, normalizeDuck, getDuckGraphic } = duckAssets;
+const { spriteLoadPromise, spriteCache, normalizeDuck, getDuckGraphic, getSpriteKey, accessoryImages, getVisibleBounds, invalidateAccessorySprites } = duckAssets;
 
 function notify(message) {
   const toast = querySelector('#toast');
@@ -164,6 +212,29 @@ function setConnection(isOnline, label) {
 }
 
 // Duck API and sprite composition
+const TONY_GOLDEN_DUCK = {
+  _id: 'tony-golden-duck',
+  name: 'Tony the Golden Duck',
+  assembler: 'Super Smash Ducky',
+  bio: 'A golden duck ready to brawl.',
+  body: {
+    head: 'yellow',
+    frontLeft: 'yellow',
+    frontRight: 'yellow',
+    rearLeft: 'yellow',
+    rearRight: 'yellow',
+  },
+  stats: { strength: 5, health: 5, focus: 5 },
+  hats: [],
+};
+
+function addTonyGoldenDuck(duckList) {
+  const hasTony = duckList.some((duck) => (
+    duck.name.toLowerCase().includes('tony') && duck.name.toLowerCase().includes('golden')
+  ));
+  return hasTony ? duckList : [...duckList, normalizeDuck(TONY_GOLDEN_DUCK, duckList.length)];
+}
+
 async function loadDucks() {
   setApiStatus('loading', 'Connecting to duck database...');
   try {
@@ -177,7 +248,7 @@ async function loadDucks() {
       ? responseData
       : responseData.ducks || responseData.data || responseData.results || [];
     if (!Array.isArray(duckRows)) throw new Error('Unexpected roster response');
-    ducks = duckRows.map(normalizeDuck);
+    ducks = addTonyGoldenDuck(duckRows.map(normalizeDuck));
     const message = duckAssets.spriteSheetsReady
       ? ducks.length + ' ducks loaded ? unready ducks are locked'
       : 'Sprite sheets could not load ? ducks are locked';
@@ -209,19 +280,34 @@ function selectDuckForPlayer(duck) {
   if (!duck?.selectable || (duck.testOnly && !testDuckAccessUnlocked) || game.active) return;
   const player = getCurrentPlayer();
   if (!player) return;
-  player.ready = false;
-  if (isHost) {
-    player.duckId = duck.id;
-    broadcastState();
-  } else {
+  if (player.hatId && !duck.ownedHats.includes(player.hatId) && !hatAccessUnlocked) player.hatId = '';
+  if (!isHost) {
     const hostConnection = connections.get('host');
     if (!hostConnection?.open) {
       notify('Room connection was lost.');
       return;
     }
-    hostConnection.send({ type: 'select', duckId: duck.id });
+    hostConnection.send({ type: 'select', duckId: duck.id, hatId: player.hatId || '' });
   }
+  player.ready = false;
   player.duckId = duck.id;
+  if (isHost) broadcastState();
+  renderDuckDetails(duck);
+  renderRoster();
+  renderPlayers();
+}
+
+function selectHatForPlayer(duck, hatId) {
+  const player = getCurrentPlayer();
+  const isOwned = duck?.ownedHats.includes(hatId);
+  if (!player || player.duckId !== duck.id || game.active || (hatId && !isOwned && !hatAccessUnlocked)) return;
+  player.hatId = hatId;
+  if (isHost) broadcastState();
+  else {
+    const hostConnection = connections.get('host');
+    if (!hostConnection?.open) return;
+    hostConnection.send({ type: 'select', duckId: duck.id, hatId });
+  }
   renderDuckDetails(duck);
   renderRoster();
   renderPlayers();
@@ -235,10 +321,31 @@ const rosterUI = createRosterUI({
   querySelectorAll,
   getCurrentPlayer,
   getDuckGraphic,
+  accessories,
   escapeHtml,
   selectDuckForPlayer,
+  selectHatForPlayer,
 });
 const { renderRoster, renderDuckDetails, renderPlayers } = rosterUI;
+
+const accessoryEditor = createAccessoryEditor({
+  accessories,
+  defaultAccessories: ACCESSORY_HATS,
+  getDucks: () => ducks,
+  getDuckGraphic,
+  spriteCache,
+  getSpriteKey,
+  accessoryImages,
+  getVisibleBounds,
+  invalidateAccessorySprites,
+  querySelector,
+  saveSettings: saveAccessorySettings,
+  onChange: () => {
+    renderRoster();
+    if (hoverDuck) renderDuckDetails(hoverDuck);
+    renderPlayers();
+  },
+});
 
 function setActiveScreen(screenName) {
   state.screen = screenName;
@@ -325,7 +432,7 @@ const peerRoom = createPeerRoom(runtime, {
   applySnapshot,
   gameLoop,
 });
-const { hostRoom, joinExisting, copyRoomCode, leaveRoom } = peerRoom;
+const { hostRoom, joinExisting, copyRoomCode, leaveRoom, kickPlayer } = peerRoom;
 function toggleReady() {
     const p=getCurrentPlayer();if(!p?.duckId||game.active)return;if(isHost) {
       p.ready=!p.ready;broadcastState()
@@ -506,7 +613,7 @@ function snapshotGame() {
         ...e,stats: {
           ...e.stats
         }
-        })),projectiles:game.projectiles||[],items:game.items||[],itemSpawnIn:game.itemSpawnIn,elapsedTime:game.elapsedTime||0,koEffects:game.koEffects||[],smashBall:game.smashBall||null,cinematic:game.cinematic||null,particles:game.particles,shake:game.shake,hazard:game.hazard||null,hazardTimer:game.hazardTimer,training:!!game.training,matchOptions:game.matchOptions||battleOptions
+        })),projectiles:game.projectiles||[],treeZones:game.treeZones||[],items:game.items||[],itemSpawnIn:game.itemSpawnIn,elapsedTime:game.elapsedTime||0,koEffects:game.koEffects||[],smashBall:game.smashBall||null,cinematic:game.cinematic||null,particles:game.particles,shake:game.shake,hazard:game.hazard||null,hazardTimer:game.hazardTimer,training:!!game.training,matchOptions:game.matchOptions||battleOptions
     }
 }
   
@@ -533,7 +640,7 @@ function applySnapshot(s, networkEvents = []) {
       const previous = previousFighters.get(fighter.id);
       if (!previous) return fighter;
       remoteTargets.set(fighter.id, fighter);
-      return { ...fighter, x: previous.x, y: previous.y, damage: previous.damage, focus: previous.focus, guard: previous.guard, overshield: previous.overshield };
+      return { ...fighter, x: previous.x, y: previous.y, damage: previous.damage, chargeFrames: previous.chargeFrames, guard: previous.guard, overshield: previous.overshield };
     });
   } else game.entities = incoming;
   Object.assign(game, {
@@ -543,6 +650,7 @@ function applySnapshot(s, networkEvents = []) {
     timeRemaining: s.timeRemaining ?? null,
     inputs: s.inputs || game.inputs,
     projectiles: s.projectiles || [],
+    treeZones: s.treeZones || [],
     items: s.items || [],
     itemSpawnIn: s.itemSpawnIn || 0,
     elapsedTime: s.elapsedTime || 0,
@@ -574,7 +682,7 @@ function applySnapshot(s, networkEvents = []) {
   if (!game.finished) {
     if (game.cinematic) querySelector('#battleStatus').textContent = 'FINAL SMASH!';
     else if (game.smashBall) querySelector('#battleStatus').textContent = 'SMASH BALL! Break it before your rival!';
-    else if (localFighter()?.ultimateReady) querySelector('#battleStatus').textContent = 'FINAL SMASH READY - FACE YOUR OPPONENT + SPECIAL';
+    else if (localFighter()?.ultimateReady) querySelector('#battleStatus').textContent = 'FINAL SMASH READY - FACE YOUR OPPONENT + CHARGE';
     else querySelector('#battleStatus').textContent = isSpectator ? 'Watching the battle' : 'Fight!';
   }
   setActiveScreen('game');
@@ -589,7 +697,7 @@ function renderBattleHud() {
     const duck = ducks.find((candidate) => candidate.id === fighter.duckId);
     const damage = Number.isFinite(fighter.damage) ? Math.max(0, fighter.damage) : 0;
     const hp = Math.max(0, 100 - Math.min(100, damage));
-    const focus = Number.isFinite(fighter.focus) ? Math.max(0, Math.min(100, fighter.focus)) : 0;
+    const charge = Math.max(0, Math.min(100, (fighter.chargeFrames || 0) / CHARGED_ATTACK.maximumFrames * 100));
     const bar = stamina ? 100 - hp : Math.min(100, damage);
     const itemNames = { blaster: 'Blaster', bomb: 'Bomb · attack to throw', banana: 'Banana · attack to throw', sword: 'Sword', isaac: 'Isaac · throw to make a slow puddle', spring: 'Spring boost · attack to launch' };
     const weaponUsage = fighter.weapon?.type === 'blaster' ? 'shots' : fighter.weapon?.type === 'sword' ? 'swings' : 'uses';
@@ -604,7 +712,7 @@ function renderBattleHud() {
     const shieldTrackClass = shieldAmount > 0 ? 'guard-track overshield' : 'guard-track';
     const shieldTrackMaximum = shieldAmount > 0 ? ITEMS.overshieldAmount : GUARD.maximum;
     const shieldTrackAmount = Math.min(shieldTrackMaximum, shieldAmount > 0 ? shieldAmount : guardAmount);
-    return `<div class="battle-fighter ${fighter.ultimateReady ? 'ultimate-ready' : ''}" style="--pcolor:${fighter.color};--damage-heat:${bar}%"><img class="battle-avatar" src="${spriteCache.get(fighter.duckId) || ''}" alt=""><div class="battle-meta"><div class="battle-player">P${fighter.slot} · ${escapeHtml(fighter.name)}${fighter.id === local?.id ? ' (YOU)' : ''}</div><div class="battle-duck">${escapeHtml(duck?.name || 'Duck')}</div>${itemInfo}${fighter.ultimateReady ? '<div class="ultimate-badge">FACE + SPECIAL</div>' : ''}${stocks}<div class="focus-caption"><span>FOCUS</span><b>${Math.round(focus)}%</b></div><div class="focus-track"><i style="width:${focus}%"></i></div><div class="${shieldTrackClass}" title="${shieldAmount > 0 ? 'Overshield' : 'Guard'}"><i style="width:${shieldTrackAmount}%"></i></div>${mainMeter}</div><div class="battle-damage">${meterLabel}<small>${stamina ? 'HEALTH' : 'DAMAGE'}</small></div></div>`;
+    return `<div class="battle-fighter ${fighter.ultimateReady ? 'ultimate-ready' : ''}" style="--pcolor:${fighter.color};--damage-heat:${bar}%"><img class="battle-avatar" src="${spriteCache.get(getSpriteKey(fighter.duckId, fighter.hatId || '')) || ''}" alt=""><div class="battle-meta"><div class="battle-player">P${fighter.slot} · ${escapeHtml(fighter.name)}${fighter.id === local?.id ? ' (YOU)' : ''}</div><div class="battle-duck">${escapeHtml(duck?.name || 'Duck')}</div>${itemInfo}${fighter.ultimateReady ? '<div class="ultimate-badge">FACE + CHARGE</div>' : ''}${stocks}<div class="focus-caption"><span>CHARGE</span><b>${Math.round(charge)}%</b></div><div class="focus-track charge-track"><i style="width:${charge}%"></i></div><div class="${shieldTrackClass}" title="${shieldAmount > 0 ? 'Overshield' : 'Guard'}"><i style="width:${shieldTrackAmount}%"></i></div>${mainMeter}</div><div class="battle-damage">${meterLabel}<small>${stamina ? 'HEALTH' : 'DAMAGE'}</small></div></div>`;
   }).join('');
   if (game.rulesMode === 'timed' && game.timeRemaining != null && game.active && !game.finished) {
     const seconds = Math.ceil(game.timeRemaining / 60);
@@ -656,10 +764,10 @@ function broadcastState() {
 
 function renderRoomSpectators() {
   const content = spectators.length
-    ? `Spectators: ${spectators.map((spectator) => `${escapeHtml(spectator.name)}${spectator.online === false ? ' (reconnecting)' : ''}`).join(' · ')}`
+    ? `Spectators: ${spectators.map((spectator) => `<span>${escapeHtml(spectator.name)}${spectator.online === false ? ' (reconnecting)' : ''}${isHost ? ` <button type="button" class="kick-player" data-kick-player="${escapeHtml(spectator.id)}" aria-label="Kick ${escapeHtml(spectator.name)}">Kick</button>` : ''}</span>`).join(' · ')}`
     : '';
-  querySelector('#roomSpectators').textContent = content;
-  querySelector('#stageSpectators').textContent = content;
+  querySelector('#roomSpectators').innerHTML = content;
+  querySelector('#stageSpectators').innerHTML = content;
 }
 
 function getStageDefinition(stageId) {
@@ -706,12 +814,12 @@ function applyStageDefinition(definition) {
 // Host-authoritative gameplay simulation
 function interpolateRemoteFighters() {
     if(isHost)return;for(const e of game.entities) {
-      const t=remoteTargets.get(e.id);if(!t)continue;e.x+=(t.x-e.x)*.28;e.y+=(t.y-e.y)*.28;e.damage+=(t.damage-e.damage)*.32;e.focus+=(t.focus-e.focus)*.32;e.guard+=(t.guard-e.guard)*.32;e.overshield+=(t.overshield-e.overshield)*.32;e.facing=t.facing;e.stocks=t.stocks;e.eliminated=t.eliminated;e.respawn=t.respawn;e.invuln=t.invuln;e.attacking=t.attacking;e.guarding=t.guarding
+      const t=remoteTargets.get(e.id);if(!t)continue;e.x+=(t.x-e.x)*.28;e.y+=(t.y-e.y)*.28;e.damage+=(t.damage-e.damage)*.32;e.chargeFrames+=(t.chargeFrames-e.chargeFrames)*.32;e.guard+=(t.guard-e.guard)*.32;e.overshield+=(t.overshield-e.overshield)*.32;e.facing=t.facing;e.stocks=t.stocks;e.eliminated=t.eliminated;e.respawn=t.respawn;e.invuln=t.invuln;e.attacking=t.attacking;e.guarding=t.guarding
     }
 }
   
 const stageBackgroundImages = loadStageBackgrounds(STAGES);
-const drawBattle = createBattleRenderer({ runtime, querySelector, backgroundImages: stageBackgroundImages, spriteCache });
+const drawBattle = createBattleRenderer({ runtime, querySelector, backgroundImages: stageBackgroundImages, spriteCache, getSpriteKey, accessoryImages, accessories, getVisibleBounds });
 
 // Canvas rendering
 function renderPendingGameEvents() {
@@ -731,7 +839,7 @@ function renderPendingGameEvents() {
       audioFeedback.play('start');
     }
     if (event.type === 'smash-ball-claimed') {
-      querySelector('#battleStatus').textContent = event.playerName + ' got the Smash Ball! Face your opponent and press Special!';
+      querySelector('#battleStatus').textContent = event.playerName + ' got the Smash Ball! Face your opponent and press Charge!';
       notify(event.playerName + ' has a Final Smash!');
       audioFeedback.play('smash');
     }
@@ -1000,11 +1108,62 @@ function handleTestDuckAccessKey(event) {
   renderRoster();
   notify('Test ducks unlocked for this tab.');
 }
+
+function handleHatAccessKey(event) {
+  const isAccessScreen = ['lobby', 'select', 'stage'].includes(state.screen);
+  const isTextEntry = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (!isAccessScreen || isTextEntry || event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
+    hatAccessProgress = 0;
+    return;
+  }
+  const sequence = ['h', 'a', 't', 's'];
+  const pressedKey = event.key.toLowerCase();
+  hatAccessProgress = pressedKey === sequence[hatAccessProgress]
+    ? hatAccessProgress + 1
+    : pressedKey === sequence[0] ? 1 : 0;
+  if (hatAccessProgress !== sequence.length) return;
+  hatAccessProgress = 0;
+  if (hatAccessUnlocked) return;
+  hatAccessUnlocked = true;
+  if (hoverDuck) renderDuckDetails(hoverDuck);
+  notify('Hat testing unlocked for this tab. Select a duck to try the hats.');
+}
+
+function handleAccessoryEditorAccessKey(event) {
+  const isAccessScreen = ['lobby', 'select', 'stage'].includes(state.screen);
+  const isTextEntry = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (!isAccessScreen || isTextEntry || event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
+    devMenuAccessProgress = 0;
+    return;
+  }
+  const pressedKey = event.key.toLowerCase();
+  const expectedKey = DEV_MENU_ACCESS_SEQUENCE[devMenuAccessProgress];
+  devMenuAccessProgress = pressedKey === expectedKey
+    ? devMenuAccessProgress + 1
+    : pressedKey === DEV_MENU_ACCESS_SEQUENCE[0] ? 1 : 0;
+  if (devMenuAccessProgress !== DEV_MENU_ACCESS_SEQUENCE.length) return;
+  devMenuAccessProgress = 0;
+  querySelector('#settingsModal').hidden = true;
+  accessoryEditor.open();
+}
   
 // UI event wiring
 function bindUiEvents() {
 window.addEventListener('keydown', handleMapEditorAccessKey);
 window.addEventListener('keydown', handleTestDuckAccessKey);
+window.addEventListener('keydown', handleHatAccessKey);
+window.addEventListener('keydown', handleAccessoryEditorAccessKey);
+for (const container of querySelectorAll('#playerStrip, #roomSpectators, #stageSpectators')) {
+  container.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-kick-player]');
+    if (!button || !isHost) return;
+    kickPlayer(button.dataset.kickPlayer);
+  });
+}
+querySelector('#openAccessoryEditor').addEventListener('click', () => {
+  querySelector('#settingsModal').hidden = true;
+  accessoryEditor.open();
+});
 querySelector('#stageCards').addEventListener('click', (event) => {
   const stageCard = event.target.closest('[data-stage-id]');
   if (!stageCard || !isHost || !stageSelectionOpen) return;
