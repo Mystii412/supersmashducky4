@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#05a8e5"/>
+  <g fill="#ffe900" stroke="#ffe900" stroke-width="12" stroke-linecap="round">
+    <circle cx="1450" cy="115" r="100"/>
+    <path d="M1450 0v-30M1450 260v35M1335 30l-35-38M1565 32l34-39M1328 195l-39 18M1570 194l38 17M1360-4l-11-32M1540-3l13-32"/>
+  </g>
+  <g fill="white" stroke="#111" stroke-width="10" stroke-linejoin="round">
+    <path d="M650 198c-16-31 15-57 43-45 5-35 52-44 72-15 19-35 65-26 69 9 27-25 64-9 59 21 37-18 65 10 42 39 23 22 2 51-30 47-6 29-44 34-58 8-18 29-57 18-58-9-25 18-54 2-48-23-31 14-55-8-38-32-26-4-35-27-15-41z"/>
+    <path d="M220 390c-19-32 12-62 45-47 7-35 56-39 72-8 23-33 69-19 67 17 35-19 62 6 46 36 28 19 15 52-20 51-15 32-57 29-63-2-27 21-59 7-56-20-34 7-52-20-29-42-22-9-29-30-5-41z"/>
+    <path d="M720 390c-22-31 7-63 42-51 5-35 53-42 72-12 20-34 67-24 68 12 32-23 63 0 50 32 30 19 18 52-17 54-12 33-55 31-63 1-25 22-58 11-57-16-34 10-54-15-34-39-23-8-31-29-7-42z"/>
+  </g>
+  <g stroke="#82939a" stroke-width="15" fill="#858585">
+    <path d="M0 240h260v410H0z"/><path d="M0 275h260M0 325h260M0 375h260M0 425h260M0 475h260M0 525h260M0 575h260M0 625h260"/>
+    <path d="M0 340h260M0 440h260M0 540h260" stroke="#151515" stroke-width="5"/>
+  </g>
+  <g fill="#151515"><path d="M110 590q0-48 38-48t38 48v30h-76z"/><path d="M25 480h34v27H25zM208 374h30v28h-30zM80 551h32v26H80z"/></g>
+  <path d="M0 640q120-20 260 35v225H0z" fill="#20b04c"/>
+  <g stroke="#f4e745" stroke-width="5" stroke-linecap="round"><path d="M28 787l-13-25m13 25 20-26m-20 26v22M190 821l-12-21m12 21 21-18m-21 18v19M80 716l-12-20m12 20 20-21"/></g>
+  <g fill="#b97a58" stroke="#eee2d6" stroke-width="5">
+    <path d="M400 650q90-35 175-5 85-28 168 0 95-28 180 0 90-22 182 2l-15 70q-22 65-90 139H530q-73-64-110-206z"/>
+  </g>
+  <path d="M405 652q120-34 245-3 115-27 231 0 110-22 215 2" fill="none" stroke="#20b04c" stroke-width="18"/>
+  <g stroke="#26b64e" stroke-width="11" stroke-linecap="round"><path d="M438 648l-23-25m23 25 23-32m-23 32-14-17M725 643l-4-39m4 39 28-32m-28 32-33-23M1015 648l-2-36m2 36 27-31m-27 31-28-21M1165 649l-2-35m2 35 25-30"/></g>
+  <path d="M586 646v103h88v-60l-30-18v-30" fill="#7a7a7a" stroke="#898989" stroke-width="9"/>
+  <path d="M596 733h68" stroke="#ee2328" stroke-width="12" stroke-linecap="round"/>
+  <text x="775" y="744" fill="#19100e" font-family="cursive" font-size="37" transform="rotate(-5 775 744)">Saddam Hussein</text>
+  <g transform="translate(1220 550)"><ellipse cx="125" cy="65" rx="123" ry="60" fill="#ed2029" stroke="#d61526" stroke-width="8"/><path d="M207 23l55-30-23 44 23 38-55-26" fill="#ed2029" stroke="#d61526" stroke-width="7"/><text x="83" y="79" font-family="cursive" font-size="27" fill="#111">Kobe</text><path d="M100 115l-23 25 72-3-16-22" fill="none" stroke="#888" stroke-width="8"/></g>
+  <g transform="translate(340 185) rotate(-5)"><path d="M0 23q30-20 68-16l118-4q45 0 77-25l76-45q28-16 49 8-40 60-106 100l-90 18q-21 29-15 75-38 16-65-45l-30-34-73 4q-42 0-9-36z" fill="#fff" stroke="#e9f5ff" stroke-width="5"/><ellipse cx="47" cy="18" rx="34" ry="13" fill="#111"/><text x="131" y="17" font-family="cursive" font-size="31" fill="#111">American Airlines</text><text x="15" y="-35" font-family="cursive" font-size="21" fill="#111">Bin Laden</text></g>
+  <path d="M280 220l-20 35 23-10-8 45 23-34 13 8 13-40 16 10 14-17" fill="none" stroke="#f22" stroke-width="7" stroke-linejoin="round"/>
+</svg>

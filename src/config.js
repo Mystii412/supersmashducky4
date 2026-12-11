@@ -77,6 +77,14 @@ export const STAGES = [
     sky: ['#273f57', '#8ab9c6', '#192b3b'], top: '#f3d780',
     platforms: [{ x: 250, w: 200, y: 300 }, { x: 650, w: 200, y: 300 }],
   },
+  {
+    id: 'blue-sky-island', name: 'Blue Sky Island', tag: 'SUNNY SKIES', width: 1200, floorY: 420,
+    background: 'assets/stages/blue-sky-island.svg', backgroundMode: 'cover', hidePlatforms: true,
+    sky: ['#05a8e5', '#05a8e5', '#1688cc'], top: '#20b04c',
+    platforms: [
+      { x: 160, w: 155, y: 235 }, { x: 485, w: 210, y: 130 }, { x: 535, w: 190, y: 235 },
+    ],
+  },
 ];
 
 // Keep gameplay tuning values separate from simulation and rendering logic.
@@ -98,6 +106,7 @@ export const ARENA = {
   playableLeft: 90,
   playableRight: 870,
 };
+export const BLAST_ZONE_MARGIN = { horizontal: 70, vertical: 60 };
 export const CAMERA = {
   zoomOutMargin: 240,
   minimumZoom: 0.65,
@@ -115,10 +124,10 @@ export function getStageLayout(stageId) {
     ...stage,
     width,
     floorY,
-    blastTop: stage.blastTop ?? ARENA.blastTop * verticalScale,
-    blastY: stage.blastY ?? floorY + ARENA.blastY - ARENA.floorY,
-    blastLeft: ARENA.blastLeft * horizontalScale,
-    blastRight: width + (ARENA.blastRight - ARENA.width) * horizontalScale,
+    blastTop: (stage.blastTop ?? ARENA.blastTop * verticalScale) - BLAST_ZONE_MARGIN.vertical * verticalScale,
+    blastY: (stage.blastY ?? floorY + ARENA.blastY - ARENA.floorY) + BLAST_ZONE_MARGIN.vertical * verticalScale,
+    blastLeft: (ARENA.blastLeft - BLAST_ZONE_MARGIN.horizontal) * horizontalScale,
+    blastRight: width + (ARENA.blastRight - ARENA.width + BLAST_ZONE_MARGIN.horizontal) * horizontalScale,
     playableLeft: (stage.playableLeft ?? ARENA.playableLeft) * horizontalScale,
     playableRight: (stage.playableRight ?? ARENA.playableRight) * horizontalScale,
     platforms: stage.platforms.map((platform) => ({
