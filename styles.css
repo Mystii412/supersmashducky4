@@ -326,6 +326,7 @@ button {
   text-shadow:0 1px 2px #111
 }
 .player-slot .ps-name {
+  padding-right:38px;
   font-size:11px;
   font-weight:800;
   white-space:nowrap;
@@ -339,6 +340,31 @@ button {
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis
+}
+.player-slot .kick-player {
+  position:absolute;
+  top:5px;
+  right:5px;
+  z-index:1;
+  padding:3px 6px;
+  border:1px solid #90564f;
+  border-radius:5px;
+  color:#ffd9d4;
+  background:#482c2c;
+  font-size:9px;
+  font-weight:800;
+  cursor:pointer
+}
+.room-spectators .kick-player {
+  margin-left:4px;
+  padding:2px 5px;
+  border:1px solid #90564f;
+  border-radius:4px;
+  color:#ffd9d4;
+  background:#482c2c;
+  font-size:9px;
+  font-weight:800;
+  cursor:pointer
 }
 .player-slot.me {
   outline:2px solid var(--pcolor);

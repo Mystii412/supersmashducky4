@@ -377,7 +377,10 @@ function updateCinematic(deltaTime) {
 
       const resistance = 1 - Math.min(0.35, normalizeFighterStat(target.stats.health) * 0.02);
       const treeDamageScale = isProtectedByGrinchTree(target) ? CHARGED_ATTACK.treeDamageScale : 1;
-      const finalSmashDamage = (52 + Math.min(24, normalizeFighterStat(owner.stats.strength) * 0.8))
+      const finalSmashDamage = (COMBAT.finalSmashDamage + Math.min(
+        COMBAT.finalSmashMaximumStrengthBonus,
+        normalizeFighterStat(owner.stats.strength) * COMBAT.finalSmashStrengthDamageScale,
+      ))
         * (owner.damageOutputScale || 1) * treeDamageScale;
       const damageAfterOvershield = absorbOvershield(target, finalSmashDamage);
       const healthDamage = addDamage(target, damageAfterOvershield);
@@ -388,7 +391,10 @@ function updateCinematic(deltaTime) {
       const ownerStrength = normalizeFighterStat(owner.stats.strength);
       const knockbackScale = (owner.knockbackOutputScale || 1)
         * (isProtectedByGrinchTree(target) ? CHARGED_ATTACK.treeKnockbackScale : 1);
-      target.vx = cutscene.facing * (17 + Math.min(7, ownerStrength * 0.25)) * resistance
+      target.vx = cutscene.facing * (COMBAT.finalSmashKnockback + Math.min(
+        COMBAT.finalSmashMaximumStrengthKnockbackBonus,
+        ownerStrength * COMBAT.finalSmashStrengthKnockbackScale,
+      )) * resistance
         * knockbackScale;
       target.vy = -3;
       target.hitstun = 100;
@@ -574,10 +580,10 @@ function consumeHeldItem(fighter, cooldown) {
 function updateSmashBall(deltaTime) {
   if (runtime.game.smashBall) {
     const ball = runtime.game.smashBall;
-    ball.phase += 0.035 * deltaTime;
+    ball.phase += COMBAT.smashBallPhaseSpeed * deltaTime;
     ball.life -= deltaTime;
-    ball.x = ball.baseX + Math.sin(ball.phase) * 92;
-    ball.y = ball.baseY + Math.sin(ball.phase * 1.7) * 26;
+    ball.x = ball.baseX + Math.sin(ball.phase) * COMBAT.smashBallHorizontalRange;
+    ball.y = ball.baseY + Math.sin(ball.phase * COMBAT.smashBallVerticalFrequency) * COMBAT.smashBallVerticalRange;
     if (ball.life <= 0) {
       runtime.game.smashBall = null;
       runtime.game.smashSpawnIn = 540;
@@ -860,10 +866,16 @@ function handleChargeInput(fighter, input, pressed, deltaTime) {
   if (!pressed.specialReleased || fighter.chargeFrames <= 0) return false;
   const chargeFrames = fighter.chargeFrames;
   fighter.chargeFrames = 0;
-  if (fighter.hitstun <= 0 && chargeFrames >= CHARGED_ATTACK.minimumFrames) {
+  if (fighter.hitstun <= 0 && chargeFrames >= getChargedAttackMinimumFrames(fighter)) {
     performChargedAttack(fighter, input, chargeFrames);
   }
   return false;
+}
+
+function getChargedAttackMinimumFrames(fighter) {
+  const chargedMove = getFighterMoveset(fighter).charged;
+  if (chargedMove.type !== 'droid') return CHARGED_ATTACK.minimumFrames;
+  return CHARGED_ATTACK.maximumFrames * CHARGED_ATTACK.gunProjectileMinimumRatio;
 }
 
 function startInputAttack(fighter, input, pressed) {
@@ -1021,6 +1033,7 @@ function performChargedDebuff(fighter, move) {
 }
 
 function plantGrinchTree(fighter, move) {
+  runtime.game.treeZones = [];
   runtime.game.treeZones.push({ ownerId: fighter.id, x: fighter.x,
     y: runtime.game.stageLayout.floorY - CHARGED_ATTACK.treeYOffset,
     radius: CHARGED_ATTACK.treeRadius, life: CHARGED_ATTACK.treeDuration });

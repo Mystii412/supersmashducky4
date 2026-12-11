@@ -1,7 +1,7 @@
 // Manages online room creation and joining with PeerJS, including room-code
 // connections, player identity and color assignment, message routing, and
 // connection cleanup. UI and simulation actions are supplied as callbacks.
-import { BATTLE_MODES, MATCH_OPTIONS, PLAYER_COLORS } from '../config.js';
+import { BATTLE_MODES, MATCH_OPTIONS, PLAYER_COLORS, TIMING } from '../config.js';
 
 const ALLOWED_INPUTS = ['left', 'right', 'jump', 'up', 'down', 'attack', 'smash', 'special', 'dropItem', 'shield'];
 
@@ -246,6 +246,7 @@ export function createPeerRoom(runtime, ui) {
     'game-start': (message) => acceptGameStart(message),
     'game-state': (message) => ui.applySnapshot(message.game, message.events),
     'select-again': (message) => acceptSelectionAgain(message),
+    kicked: () => handleKicked(),
   };
 
   function handleGuestMessage(message, connection, markWelcomed) {
@@ -375,7 +376,7 @@ export function createPeerRoom(runtime, ui) {
     connectToRoom(code, playerName, reconnectSession.role);
   }
 
-  function handleHostClosing() {
+  function handleHostClosing(notice = 'Host disconnected. The room has closed.') {
     intentionalLeave = true;
     window.clearTimeout(guestRetryTimer);
     if (runtime.gameFrame) cancelAnimationFrame(runtime.gameFrame);
@@ -385,11 +386,15 @@ export function createPeerRoom(runtime, ui) {
     reconnectSession = null;
     runtime.isSpectator = false;
     ui.setConnection(false, 'ROOM DISCONNECTED');
-    ui.notify('Host disconnected. The room has closed.');
+    ui.notify(notice);
     ui.setActiveScreen('lobby');
     runtime.peer?.destroy();
     runtime.peer = null;
     ui.querySelector('#joinRoom').disabled = false;
+  }
+
+  function handleKicked() {
+    handleHostClosing('The host removed you from the room.');
   }
 
   function handleGuestConnectionError(hasWelcome, code, playerName) {
@@ -467,6 +472,24 @@ export function createPeerRoom(runtime, ui) {
     ui.broadcastState();
   }
 
+  function kickPlayer(memberId) {
+    if (!runtime.isHost || memberId === runtime.myPlayerId) return;
+    const player = runtime.players.find((candidate) => candidate.id === memberId);
+    const spectator = runtime.spectators.find((candidate) => candidate.id === memberId);
+    if (!player && !spectator) return;
+
+    const connection = runtime.connections.get(memberId);
+    runtime.connections.delete(memberId);
+    window.clearTimeout(reconnectTimers.get(memberId));
+    reconnectTimers.delete(memberId);
+    if (connection?.open) connection.send({ type: 'kicked' });
+    if (connection) window.setTimeout(() => connection.close(), TIMING.kickNoticeDelayMs);
+    runtime.players = runtime.players.filter((candidate) => candidate.id !== memberId);
+    runtime.spectators = runtime.spectators.filter((candidate) => candidate.id !== memberId);
+    if (player && runtime.game.active) ui.removeDisconnectedFighter(memberId);
+    ui.broadcastState();
+  }
+
   function handleInputMessage(playerId, _player, message) {
     if (!runtime.game.active) return;
     runtime.game.inputs[playerId] = Object.fromEntries(
@@ -540,5 +563,5 @@ export function createPeerRoom(runtime, ui) {
     ui.setNotice('You left the room.');
   }
 
-  return { hostRoom, joinExisting, copyRoomCode, leaveRoom };
+  return { hostRoom, joinExisting, copyRoomCode, leaveRoom, kickPlayer };
 }
