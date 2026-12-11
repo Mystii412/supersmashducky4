@@ -866,10 +866,16 @@ function handleChargeInput(fighter, input, pressed, deltaTime) {
   if (!pressed.specialReleased || fighter.chargeFrames <= 0) return false;
   const chargeFrames = fighter.chargeFrames;
   fighter.chargeFrames = 0;
-  if (fighter.hitstun <= 0 && chargeFrames >= CHARGED_ATTACK.minimumFrames) {
+  if (fighter.hitstun <= 0 && chargeFrames >= getChargedAttackMinimumFrames(fighter)) {
     performChargedAttack(fighter, input, chargeFrames);
   }
   return false;
+}
+
+function getChargedAttackMinimumFrames(fighter) {
+  const chargedMove = getFighterMoveset(fighter).charged;
+  if (chargedMove.type !== 'droid') return CHARGED_ATTACK.minimumFrames;
+  return CHARGED_ATTACK.maximumFrames * CHARGED_ATTACK.gunProjectileMinimumRatio;
 }
 
 function startInputAttack(fighter, input, pressed) {

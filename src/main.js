@@ -211,6 +211,29 @@ function setConnection(isOnline, label) {
 }
 
 // Duck API and sprite composition
+const TONY_GOLDEN_DUCK = {
+  _id: 'tony-golden-duck',
+  name: 'Tony the Golden Duck',
+  assembler: 'Super Smash Ducky',
+  bio: 'A golden duck ready to brawl.',
+  body: {
+    head: 'yellow',
+    frontLeft: 'yellow',
+    frontRight: 'yellow',
+    rearLeft: 'yellow',
+    rearRight: 'yellow',
+  },
+  stats: { strength: 5, health: 5, focus: 5 },
+  hats: [],
+};
+
+function addTonyGoldenDuck(duckList) {
+  const hasTony = duckList.some((duck) => (
+    duck.name.toLowerCase().includes('tony') && duck.name.toLowerCase().includes('golden')
+  ));
+  return hasTony ? duckList : [...duckList, normalizeDuck(TONY_GOLDEN_DUCK, duckList.length)];
+}
+
 async function loadDucks() {
   setApiStatus('loading', 'Connecting to duck database...');
   try {
@@ -224,7 +247,7 @@ async function loadDucks() {
       ? responseData
       : responseData.ducks || responseData.data || responseData.results || [];
     if (!Array.isArray(duckRows)) throw new Error('Unexpected roster response');
-    ducks = duckRows.map(normalizeDuck);
+    ducks = addTonyGoldenDuck(duckRows.map(normalizeDuck));
     const message = duckAssets.spriteSheetsReady
       ? ducks.length + ' ducks loaded ? unready ducks are locked'
       : 'Sprite sheets could not load ? ducks are locked';
