@@ -6,17 +6,13 @@ import { CONTROL_LABELS, DEFAULT_CONTROLS } from '../config.js';
 export function createControlSettings({ runtime, querySelector, querySelectorAll, emptyInput, sendInput, setInputState, escapeHtml }) {
   const gamepadActions = emptyInput();
   const previousGamepadButtons = new Map();
-<<<<<<< HEAD
   const GAMEPAD_DEADZONE = 0.2;
+  const GAMEPAD_AXES = { horizontal: 0, vertical: 1, dpadHorizontal: 6, dpadVertical: 7 };
   const GAMEPAD_CONTROL_LABELS = {
     left: 'Left stick / D-pad ←', right: 'Left stick / D-pad →',
     up: 'Left stick / D-pad ↑', down: 'Left stick / D-pad ↓',
     jump: 'A', attack: 'X', smash: 'Y', special: 'B', dropItem: 'RB', shield: 'LB',
   };
-=======
-  const GAMEPAD_DEADZONE = 0.35;
-  const GAMEPAD_AXES = { horizontal: 0, vertical: 1, dpadHorizontal: 6, dpadVertical: 7 };
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
 
   function getConnectedGamepads() {
     return Array.from(navigator.getGamepads?.() || []).filter((gamepad) => gamepad?.connected);
@@ -27,20 +23,6 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     return !!button?.pressed || (button?.value ?? 0) > 0.5;
   }
 
-<<<<<<< HEAD
-  function readGamepadInput(gamepad) {
-    const primaryHorizontalAxis = gamepad.axes[0] || 0;
-    const primaryVerticalAxis = gamepad.axes[1] || 0;
-    const secondaryHorizontalAxis = gamepad.axes[2] || 0;
-    const secondaryVerticalAxis = gamepad.axes[3] || 0;
-    const useSecondaryAxes = gamepad.mapping !== 'standard'
-      && Math.max(Math.abs(secondaryHorizontalAxis), Math.abs(secondaryVerticalAxis))
-      > Math.max(Math.abs(primaryHorizontalAxis), Math.abs(primaryVerticalAxis));
-    const horizontalAxis = useSecondaryAxes ? secondaryHorizontalAxis : primaryHorizontalAxis;
-    const verticalAxis = useSecondaryAxes ? secondaryVerticalAxis : primaryVerticalAxis;
-    const dpadHorizontalAxis = gamepad.axes[6] || 0;
-    const dpadVerticalAxis = gamepad.axes[7] || 0;
-=======
   function findActiveGamepad() {
     const gamepads = getConnectedGamepads();
     return gamepads.find((gamepad) => (
@@ -70,7 +52,6 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     const [horizontalAxis, verticalAxis] = getMovementAxes(gamepad);
     const dpadHorizontalAxis = GAMEPAD_AXES.dpadHorizontal;
     const dpadVerticalAxis = GAMEPAD_AXES.dpadVertical;
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
     const standardInput = {
       left: isGamepadButtonPressed(gamepad, 14) || getAxisDirection(gamepad, horizontalAxis, 'negative') || getAxisDirection(gamepad, dpadHorizontalAxis, 'negative'),
       right: isGamepadButtonPressed(gamepad, 15) || getAxisDirection(gamepad, horizontalAxis, 'positive') || getAxisDirection(gamepad, dpadHorizontalAxis, 'positive'),
@@ -85,18 +66,6 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     };
     return Object.fromEntries(Object.entries(standardInput).map(([action, isPressed]) => {
       const binding = runtime.controlBindings[action];
-<<<<<<< HEAD
-      if (binding.startsWith('GamepadButton')) {
-        const buttonIndex = Number(binding.slice('GamepadButton'.length));
-        return [action, isPressed || isGamepadButtonPressed(gamepad, buttonIndex)];
-      }
-      const axisMatch = binding.match(/^GamepadAxis(\d+)([+-])$/);
-      if (!axisMatch) return [action, isPressed];
-      const axisValue = gamepad.axes[Number(axisMatch[1])] || 0;
-      return [action, isPressed || (axisMatch[2] === '+'
-        ? axisValue > GAMEPAD_DEADZONE
-        : axisValue < -GAMEPAD_DEADZONE)];
-=======
       if (binding.startsWith('GamepadAxis')) {
         const [, axisName, direction] = binding.split(':');
         const axisIndex = GAMEPAD_AXES[axisName] ?? Number(axisName.slice('axis'.length));
@@ -105,7 +74,6 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
       if (!binding.startsWith('GamepadButton')) return [action, isPressed];
       const buttonIndex = Number(binding.slice('GamepadButton'.length));
       return [action, isGamepadButtonPressed(gamepad, buttonIndex)];
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
     }));
   }
 
@@ -121,13 +89,6 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
       });
       gamepad.axes.forEach((axisValue, axisIndex) => {
         const key = `${gamepad.index}:axis:${axisIndex}`;
-<<<<<<< HEAD
-        const wasPressed = previousGamepadButtons.get(key) || false;
-        const isPressed = Math.abs(axisValue) > GAMEPAD_DEADZONE;
-        previousGamepadButtons.set(key, isPressed);
-        if (!runtime.remappingAction || !isPressed || wasPressed) return;
-        assignBinding(`GamepadAxis${axisIndex}${axisValue < 0 ? '-' : '+'}`);
-=======
         const previousDirection = previousGamepadButtons.get(key) || '';
         const nextDirection = Math.abs(axisValue) > GAMEPAD_DEADZONE
           ? axisValue < 0 ? 'negative' : 'positive'
@@ -136,7 +97,6 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
         if (!runtime.remappingAction || !nextDirection || nextDirection === previousDirection) return;
         const axisName = Object.keys(GAMEPAD_AXES).find((name) => GAMEPAD_AXES[name] === axisIndex) || `axis${axisIndex}`;
         assignBinding(`GamepadAxis:${axisName}:${nextDirection}`);
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
       });
     }
   }
@@ -191,16 +151,9 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
       MouseForward: 'MOUSE FORWARD',
     };
     if (key.startsWith('GamepadButton')) return `PAD ${Number(key.slice(13)) + 1}`;
-<<<<<<< HEAD
-    const axisMatch = key.match(/^GamepadAxis(\d+)([+-])$/);
-    if (axisMatch) {
-      const axisDirection = axisMatch[2] === '+' ? 'RIGHT / DOWN' : 'LEFT / UP';
-      return `STICK ${Number(axisMatch[1]) + 1} ${axisDirection}`;
-=======
     if (key.startsWith('GamepadAxis:')) {
       const [, axisName, direction] = key.split(':');
       return `${axisName.replace(/([A-Z])/g, ' $1').toUpperCase()} ${direction === 'negative' ? '−' : '+'}`;
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
     }
     return labels[key] || key.toUpperCase();
   }

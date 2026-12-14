@@ -89,6 +89,18 @@ export function createPeerRoom(runtime, ui) {
         delete roomMember.reconnectExpiresAt;
         window.clearTimeout(reconnectTimers.get(roomMember.id));
         reconnectTimers.delete(roomMember.id);
+      } else if (connection.metadata?.spectateOnly) {
+        if (runtime.spectators.length >= MATCH_OPTIONS.spectatorLimit) return rejectConnection(connection, 'full');
+        role = 'spectator';
+        const spectatorNumber = [1, 2, 3, 4].find((candidateNumber) => (
+          !runtime.spectators.some((candidate) => candidate.id === `s${candidateNumber}`)
+        ));
+        roomMember = {
+          id: `s${spectatorNumber}`,
+          name: (connection.metadata?.name || 'Spectator').slice(0, 16),
+          online: true,
+        };
+        runtime.spectators.push(roomMember);
       } else if (!runtime.game.active && !runtime.stageSelectionOpen && runtime.players.length < 4) {
         const slot = [1, 2, 3, 4].find((candidateSlot) => (
           !runtime.players.some((candidate) => candidate.slot === candidateSlot)
@@ -203,10 +215,10 @@ export function createPeerRoom(runtime, ui) {
     const playerName = ui.querySelector('#guestName').value.trim() || 'Player';
     ui.querySelector('#joinRoom').disabled = true;
     ui.setNotice('Joining room…');
-    connectToRoom(code, playerName, null);
+    connectToRoom(code, playerName, null, ui.querySelector('#spectateOnlyToggle').checked);
   }
 
-  function connectToRoom(code, playerName, reconnectRole) {
+  function connectToRoom(code, playerName, reconnectRole, spectateOnly = false) {
     intentionalLeave = false;
     if (!reconnectRole) reconnectSession = null;
     guestAttempt += 1;
@@ -219,7 +231,7 @@ export function createPeerRoom(runtime, ui) {
         ? { reconnectSpectatorId: runtime.myPlayerId }
         : reconnectRole === 'fighter' ? { reconnectPlayerId: runtime.myPlayerId } : {};
       const connection = guestPeer.connect(toPeerId(code), {
-        metadata: { name: playerName.slice(0, 16), ...reconnectMetadata },
+        metadata: { name: playerName.slice(0, 16), ...(spectateOnly ? { spectateOnly: true } : {}), ...reconnectMetadata },
         reliable: true,
       });
       runtime.connections.set('host', connection);

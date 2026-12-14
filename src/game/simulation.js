@@ -4,6 +4,7 @@
 import { BATTLE_RULES, CHARGED_ATTACK, COLORS, COMBAT, DEFAULT_MOVESET, GUARD, ITEMS, KO_EFFECT, LEDGE, MATCH_OPTIONS, PHYSICS, PLATFORM_DROP, SPAWN_PLATFORM, TIMING, VFX, WEAPON_MOVESETS, getStageLayout } from '../config.js';
 
 export function createGameSimulation(runtime, emptyInput) {
+const chargedAttackPowers = new Map();
 function createFighter(player, index, playerCount, stageLayout, options) {
   const duck = runtime.ducks.find((candidate) => candidate.id === player.duckId);
   const spawnSpan = Math.min(stageLayout.width * 0.6, stageLayout.spawnSpacing || SPAWN_PLATFORM.spawnSpacing);
@@ -231,7 +232,7 @@ function applyHit(attacker,target,power,special=false,vertical='',sourceY=attack
   target.grounded = false;
   target.groundedPlatformY = null;
   target.hitstun = 14 + Math.min(30, target.damage * 0.22);
-  target.invuln = 11;
+  target.invuln = 20;
   target.flash = 14;
   if (target.ledgeGrabbed) releaseFighterFromLedge(target);
   const impactIntensity = Math.min(1, damage / 20);
@@ -739,11 +740,7 @@ function updateFighterRespawn(fighter, deltaTime) {
   spawnParticles(fighter.x, fighter.y, fighter.color, 18);
 }
 function updateFighterTimers(fighter, deltaTime) {
-<<<<<<< HEAD
   for (const timer of ['invuln', 'attackCooldown', 'specialCooldown', 'hitstun', 'flash', 'comboWindow', 'ledgeRegrabCooldown', 'ledgeHangTimer', 'weaponCooldown', 'dropThroughTimer', 'isaacSlowTimer']) {
-=======
-  for (const timer of ['invuln', 'attackCooldown', 'hitstun', 'flash', 'comboWindow', 'ledgeRegrabCooldown', 'weaponCooldown', 'dropThroughTimer', 'isaacSlowTimer']) {
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
     if (fighter[timer] > 0) fighter[timer] -= deltaTime;
   }
   fighter.gustBoostTimer = Math.max(0, fighter.gustBoostTimer - deltaTime);
@@ -850,6 +847,7 @@ function performFighterJump(fighter) {
   if (fighter.jumpCount === 3) runtime.game.shake = Math.max(runtime.game.shake, 4);
 }
 function startAttack(fighter, attackType, duration, warmup, cooldown) {
+  chargedAttackPowers.delete(fighter.id);
   fighter.attackType = attackType;
   fighter.attackTimer = duration;
   fighter.attackDuration = duration;
@@ -903,6 +901,7 @@ function handleChargeInput(fighter, input, pressed, deltaTime) {
 }
 
 function getChargedAttackMinimumFrames(fighter) {
+  if (fighter.duckId === 'santa') return 0;
   const chargedMove = getFighterMoveset(fighter).charged;
   if (chargedMove.type !== 'droid') return CHARGED_ATTACK.minimumFrames;
   return CHARGED_ATTACK.maximumFrames * CHARGED_ATTACK.gunProjectileMinimumRatio;
@@ -956,19 +955,18 @@ function updateActiveAttack(fighter, deltaTime) {
   else fighter.attackType = '';
 }
 function resolveFighterAttack(fighter) {
-<<<<<<< HEAD
   if (fighter.attackType === 'sword-swing') {
     hitWithSword(fighter);
-=======
+    return;
+  }
   if (fighter.attackType === 'luffy-slam') return;
   const moveset = getFighterMoveset(fighter);
   if (fighter.attackType === 'charged-dash') {
-    hitWithMove(fighter, fighter.attackType, moveset.charged.damage, COMBAT.jabRange + 18);
+    hitWithMove(fighter, fighter.attackType, chargedAttackPowers.get(fighter.id), COMBAT.jabRange + 18);
     return;
   }
   if (fighter.attackType === 'charged-klin') {
-    hitWithMove(fighter, fighter.attackType, moveset.charged.damage, moveset.charged.range);
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
+    hitWithMove(fighter, fighter.attackType, chargedAttackPowers.get(fighter.id), moveset.charged.range);
     return;
   }
   if (fighter.attackType.startsWith('smash')) {
@@ -992,8 +990,6 @@ function resolveFighterAttack(fighter) {
   const defaultRange = fighter.attackType.startsWith('air-') ? COMBAT.jabRange + 10 : COMBAT.jabRange;
   hitWithMove(fighter, fighter.attackType, lightMove.damage ?? defaultDamage, lightMove.range ?? defaultRange);
 }
-<<<<<<< HEAD
-
 function hitWithSword(attacker) {
   for (const target of runtime.game.entities) {
     if (target.id === attacker.id || attacker.attackHitIds.includes(target.id)) continue;
@@ -1006,29 +1002,8 @@ function hitWithSword(attacker) {
     spawnParticles(target.x, target.y, '#a9f4ff', 12);
   }
 }
-function useFighterSpecial(fighter, specialPressed, input) {
-  if (!specialPressed || fighter.hitstun > 0) return;
-  if (fighter.ultimateReady) {
-    beginFinalSmash(fighter);
-    return;
-  }
-  const tier = fighter.focus >= SPECIAL.focusCosts[2] ? 2
-    : fighter.focus >= SPECIAL.focusCosts[1] ? 1 : 0;
-  const focusCost = SPECIAL.focusCosts[tier];
-  if (fighter.specialCooldown > 0 || fighter.focus < focusCost) return;
-  fighter.focus -= focusCost;
-  fighter.specialCooldown = SPECIAL.cooldown;
-  fighter.attackType = 'special';
-  fighter.attackTimer = 18;
-  fighter.attackDuration = 18;
-  runtime.pendingGameEvents.push({ type: 'attack' });
-  const duck = runtime.ducks.find((candidate) => candidate.id === fighter.duckId);
-  const color = COLORS[duck?.colors.head] || '#ffd05c';
-  fireDirectionalSpecial(fighter, input, tier, color);
-=======
 function useFinalSmashInput(fighter, chargePressed) {
   if (chargePressed && fighter.ultimateReady && fighter.hitstun <= 0) beginFinalSmash(fighter);
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
 }
 
 function getFighterMoveset(fighter) {
@@ -1044,17 +1019,19 @@ function performChargedAttack(fighter, input, chargeFrames) {
   if (move.type === 'stretch' || move.type === 'present' || move.type === 'droid') {
     return performChargedShot(fighter, move, chargeRatio, input);
   }
-  if (move.type === 'debuff') return performChargedDebuff(fighter, move);
-  if (move.type === 'tree') return plantGrinchTree(fighter, move);
+  if (move.type === 'debuff') return performChargedDebuff(fighter, move, chargeRatio);
+  if (move.type === 'tree') return plantGrinchTree(fighter, move, chargeRatio);
 }
 
 function startChargedMelee(fighter, attackType, move, warmup = 0) {
   startAttack(fighter, attackType, 20, warmup, move.cooldown);
+  chargedAttackPowers.set(fighter.id, move.damage);
   fighter.attackActiveTimer = warmup ? 0 : COMBAT.activeFrames;
 }
 
 function performChargedDash(fighter, move, chargeRatio) {
-  startChargedMelee(fighter, 'charged-dash', move);
+  const damage = move.damage + chargeRatio * CHARGED_ATTACK.chargedMeleeDamageBonus;
+  startChargedMelee(fighter, 'charged-dash', { ...move, damage });
   const distance = CHARGED_ATTACK.dashMinimumDistance
     + (CHARGED_ATTACK.dashMaximumDistance - CHARGED_ATTACK.dashMinimumDistance) * chargeRatio;
   fighter.vx = fighter.facing * distance / CHARGED_ATTACK.dashTravelFrames;
@@ -1063,6 +1040,7 @@ function performChargedDash(fighter, move, chargeRatio) {
 
 function performChargedBoomerang(fighter, move, chargeRatio) {
   const projectile = createWeaponProjectile(fighter, move, chargeRatio);
+  projectile.power = move.damage + chargeRatio * CHARGED_ATTACK.projectileDamageBonus;
   projectile.kind = 'boomerang';
   projectile.life = CHARGED_ATTACK.boomerangLife + chargeRatio * CHARGED_ATTACK.boomerangChargeLife;
   projectile.turnAfter = projectile.life / 2;
@@ -1082,7 +1060,10 @@ function performChargedShot(fighter, move, chargeRatio, input) {
   projectile.scale = move.type === 'present' ? 1 + chargeRatio * CHARGED_ATTACK.presentScaleBonus : 1;
   projectile.radius = move.radius + chargeRatio
     * (move.type === 'present' ? CHARGED_ATTACK.presentRadiusBonus : CHARGED_ATTACK.projectileRadiusBonus);
-  projectile.power = move.damage + chargeRatio * CHARGED_ATTACK.projectileDamageBonus;
+  const damageBonus = move.type === 'droid'
+    ? CHARGED_ATTACK.droidProjectileDamageBonus
+    : CHARGED_ATTACK.projectileDamageBonus;
+  projectile.power = move.damage + chargeRatio * damageBonus;
   projectile.gravity = move.type === 'droid' ? CHARGED_ATTACK.droidGravity : 0;
   projectile.spriteType = move.type === 'droid' ? 'charged' : '';
   if (move.type === 'droid') projectile.showWeaponSprite = true;
@@ -1098,15 +1079,18 @@ function performChargedShot(fighter, move, chargeRatio, input) {
   setChargedAttackCooldown(fighter, move.cooldown);
 }
 
-function performChargedDebuff(fighter, move) {
-  startChargedMelee(fighter, 'charged-klin', move);
+function performChargedDebuff(fighter, move, chargeRatio) {
+  const damage = move.damage + chargeRatio * CHARGED_ATTACK.chargedMeleeDamageBonus;
+  startChargedMelee(fighter, 'charged-klin', { ...move, damage });
 }
 
-function plantGrinchTree(fighter, move) {
+function plantGrinchTree(fighter, move, chargeRatio) {
+  const chargeScale = Math.max(CHARGED_ATTACK.minimumFrames / CHARGED_ATTACK.maximumFrames, chargeRatio);
   runtime.game.treeZones = [];
   runtime.game.treeZones.push({ ownerId: fighter.id, x: fighter.x,
     y: runtime.game.stageLayout.floorY - CHARGED_ATTACK.treeYOffset,
-    radius: CHARGED_ATTACK.treeRadius, life: CHARGED_ATTACK.treeDuration });
+    radius: CHARGED_ATTACK.treeRadius + chargeScale * CHARGED_ATTACK.chargedTreeRadiusBonus,
+    life: CHARGED_ATTACK.treeDuration + chargeScale * CHARGED_ATTACK.chargedTreeDurationBonus });
   setChargedAttackCooldown(fighter, move.cooldown);
   spawnParticles(fighter.x, runtime.game.stageLayout.floorY - CHARGED_ATTACK.treeParticleYOffset,
     '#70d778', CHARGED_ATTACK.treeParticleCount);
@@ -1319,6 +1303,16 @@ function handleFighterRingOut(fighter) {
       && fighter.x >= stage.blastLeft && fighter.x <= stage.blastRight) return;
   if (fighter.trainingDummy) {
     resetTrainingDummy(fighter, stage);
+    return;
+  }
+  if (runtime.game.training && runtime.game.infiniteStocks) {
+    fighter.falls += 1;
+    fighter.stocks = fighter.maxStocks;
+    fighter.respawn = 55;
+    fighter.x = stage.width * 0.35;
+    fighter.y = 260;
+    fighter.vx = 0;
+    fighter.vy = 0;
     return;
   }
   if (fighter.x < stage.blastLeft || fighter.x > stage.blastRight) {

@@ -320,8 +320,9 @@ export const DEFAULT_MOVESET = {
 };
 export const CHARGED_ATTACK = {
   maximumFrames: 180,
-  minimumFrames: 12,
-  gunProjectileMinimumRatio: 0.75,
+  minimumFrames: 30,
+  gunProjectileMinimumRatio: 0.2,
+  droidProjectileDamageBonus: 30,
   dashMinimumDistance: 70,
   dashMaximumDistance: 220,
   dashTravelFrames: 12,
@@ -332,7 +333,10 @@ export const CHARGED_ATTACK = {
   presentScaleBonus: 0.9,
   presentRadiusBonus: 12,
   projectileRadiusBonus: 6,
-  projectileDamageBonus: 7,
+  projectileDamageBonus: 20,
+  chargedMeleeDamageBonus: 24,
+  chargedTreeRadiusBonus: 100,
+  chargedTreeDurationBonus: 600,
   klinDebuffDuration: 600,
   klinDamageScale: 0.7,
   klinKnockbackScale: 0.7,
@@ -356,12 +360,12 @@ export const CHARGED_ATTACK = {
   droidGravity: 0.12,
 };
 export const WEAPON_MOVESETS = {
-  vader: { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'boomerang', damage: 13, speed: 9, radius: 15, color: '#ff3d35', cooldown: 54 } },
-  'straw-hat': { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'stretch', damage: 13, speed: 13, radius: 17, color: '#ffd16a', cooldown: 52 } },
-  santa: { light: { damage: 5, range: 48, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#e9483e' } }, heavy: { damage: 15, range: 72, duration: 38, warmup: 11, cooldown: 48 }, charged: { type: 'present', damage: 10, speed: 6, radius: 17, color: '#ef4c45', cooldown: 52 } },
-  leia: { light: { damage: 4, range: 46, duration: 12, warmup: 1, cooldown: 14, projectile: { damage: 6, speed: 12, radius: 10, color: '#ffe48a' } }, heavy: { damage: 12, range: 76, duration: 30, warmup: 7, cooldown: 36 }, charged: { type: 'droid', damage: 13, speed: 8, radius: 20, color: '#8bd9e5', cooldown: 60 } },
-  klin: { light: { damage: 5, range: 58, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#d5d0c9', gravity: 0.12 } }, heavy: { damage: 19, range: 80, duration: 42, warmup: 14, cooldown: 54 }, charged: { type: 'debuff', damage: 8, range: 78, cooldown: 60 } },
-  grinch: { light: { damage: 7, range: 84, duration: 16, warmup: 2, cooldown: 20 }, heavy: { damage: 13, range: 98, duration: 34, warmup: 8, cooldown: 40 }, charged: { type: 'tree', cooldown: 60 } },
+  vader: { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'boomerang', damage: 6, speed: 9, radius: 15, color: '#ff3d35', cooldown: 90 } },
+  'straw-hat': { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'stretch', damage: 6, speed: 13, radius: 17, color: '#ffd16a', cooldown: 90 } },
+  santa: { light: { damage: 5, range: 48, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#e9483e' } }, heavy: { damage: 15, range: 72, duration: 38, warmup: 11, cooldown: 48 }, charged: { type: 'present', damage: 7, speed: 6, radius: 17, color: '#ef4c45', cooldown: 90 } },
+  leia: { light: { damage: 4, range: 46, duration: 12, warmup: 1, cooldown: 14, projectile: { damage: 6, speed: 12, radius: 10, color: '#ffe48a' } }, heavy: { damage: 12, range: 76, duration: 30, warmup: 7, cooldown: 36 }, charged: { type: 'droid', damage: 5, speed: 8, radius: 20, color: '#8bd9e5', cooldown: 90 } },
+  klin: { light: { damage: 5, range: 58, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#d5d0c9', gravity: 0.12 } }, heavy: { damage: 19, range: 80, duration: 42, warmup: 14, cooldown: 54 }, charged: { type: 'debuff', damage: 6, range: 78, cooldown: 90 } },
+  grinch: { light: { damage: 7, range: 84, duration: 16, warmup: 2, cooldown: 20 }, heavy: { damage: 13, range: 98, duration: 34, warmup: 8, cooldown: 40 }, charged: { type: 'tree', cooldown: 90 } },
 };
 export const KO_EFFECT = {
   lifetime: 52,

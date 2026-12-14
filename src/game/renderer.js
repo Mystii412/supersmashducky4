@@ -1,14 +1,10 @@
 // Canvas presentation layer for the live match. It reads the current runtime
 // state and draws stage art, duck sprites and poses, combat effects, items,
 // and overlays; game rules and networking are handled by separate modules.
-<<<<<<< HEAD
-import { ARENA, CAMERA, ITEMS, KO_EFFECT, LEDGE, SPAWN_PLATFORM, TIMING, VFX, getStageLayout } from '../config.js';
-=======
-import { ARENA, CAMERA, ITEMS, KO_EFFECT, SPAWN_PLATFORM, SPRITE_SHEET, VFX, getStageLayout } from '../config.js';
->>>>>>> 2d6388a4eafd6309800360a7d4d3bf5e5877bcd2
+import { ARENA, CAMERA, ITEMS, KO_EFFECT, SPAWN_PLATFORM, SPRITE_SHEET, TIMING, VFX, getStageLayout } from '../config.js';
 import { drawStageBackground } from './stage-art.js';
 
-export function createBattleRenderer({ runtime, querySelector, backgroundImages, spriteCache, getSpriteKey, accessoryImages, accessories, getVisibleBounds }) {
+export function createBattleRenderer({ runtime, querySelector, backgroundImages, spriteCache, getSpriteKey, getDuckGraphic, accessoryImages, accessories, getVisibleBounds }) {
   const renderImages = new Map();
   let cameraLeft = 0;
   let cameraZoom = 1;
@@ -623,7 +619,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
   function drawFighter(context, fighter) {
     if (fighter.eliminated || fighter.respawn > 0) return;
 
-    const duck = runtime.ducks.find((candidate) => candidate.id === fighter.duckId);
+    const duck = runtime.ducks.find((candidate) => candidate.id === fighter.duckId) || fighter.duckProfile;
     const pose = getFighterPose(fighter);
     drawFighterShadow(context, fighter);
     drawSpawnProtection(context, fighter);
@@ -948,7 +944,11 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
 
   function drawFighterArtwork(context, fighter, duck, pose) {
     const spriteKey = duck && getSpriteKey(duck.id, fighter.hatId || '');
-    const spriteData = spriteKey && spriteCache.get(spriteKey);
+    let spriteData = spriteKey && spriteCache.get(spriteKey);
+    if (duck && !spriteData) {
+      getDuckGraphic(duck, fighter.hatId || '');
+      spriteData = spriteCache.get(spriteKey);
+    }
     if (!spriteData) {
       drawFallbackDuck(context, fighter, pose);
       return;

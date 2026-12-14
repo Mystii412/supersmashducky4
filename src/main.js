@@ -254,6 +254,8 @@ async function loadDucks() {
       : 'Sprite sheets could not load ? ducks are locked';
     setApiStatus('ready', message);
     renderRoster();
+    renderPlayers();
+    if (game.active) renderBattleHud();
   } catch (error) {
     ducks = [];
     setApiStatus('error', 'Could not load the duck roster. Check the API connection and reload.');
@@ -381,6 +383,7 @@ function startTrainingMatch() {
     training: true,
     itemFrequency: 'off',
   });
+  game.infiniteStocks = false;
   const practicePlayer = game.entities.find((fighter) => fighter.id === player.id);
   const practiceDummy = game.entities.find((fighter) => fighter.trainingDummy);
   practicePlayer.spawnX = game.stageLayout.width * 0.35;
@@ -400,6 +403,9 @@ function startTrainingMatch() {
   querySelector('#battleResult').hidden = true;
   querySelector('#spectatorStatus').hidden = true;
   querySelector('#resetTrainingButton').hidden = false;
+  querySelector('#infiniteStocksButton').hidden = false;
+  querySelector('#infiniteStocksButton').setAttribute('aria-pressed', 'false');
+  querySelector('#infiniteStocksButton').textContent = 'Infinite stocks: Off';
   querySelector('#changeTrainingDuckButton').hidden = false;
   querySelector('#battleStatus').textContent = 'Practice · hit the dummy to test moves';
   setActiveScreen('game');
@@ -609,12 +615,24 @@ function startMatch() {
 }
 function snapshotGame() {
     return {
-      active:game.active,stageId:game.stageId||selectedStageId,stageLayout:game.stageLayout,rulesMode:game.rulesMode,timeRemaining:game.timeRemaining,stageSelection:stageSelectionOpen,finished:game.finished,winnerId:game.winnerId,inputs:game.inputs,entities:game.entities.map(e=>( {
-        ...e,stats: {
-          ...e.stats
-        }
-        })),projectiles:game.projectiles||[],treeZones:game.treeZones||[],items:game.items||[],itemSpawnIn:game.itemSpawnIn,elapsedTime:game.elapsedTime||0,koEffects:game.koEffects||[],smashBall:game.smashBall||null,cinematic:game.cinematic||null,particles:game.particles,shake:game.shake,hazard:game.hazard||null,hazardTimer:game.hazardTimer,training:!!game.training,matchOptions:game.matchOptions||battleOptions
+      active:game.active,stageId:game.stageId||selectedStageId,stageLayout:game.stageLayout,rulesMode:game.rulesMode,timeRemaining:game.timeRemaining,stageSelection:stageSelectionOpen,finished:game.finished,winnerId:game.winnerId,inputs:game.inputs,entities:game.entities.map((fighter) => ({
+        ...fighter,
+        stats: { ...fighter.stats },
+        duckProfile: getDuckProfile(fighter.duckId),
+      })),projectiles:game.projectiles||[],treeZones:game.treeZones||[],items:game.items||[],itemSpawnIn:game.itemSpawnIn,elapsedTime:game.elapsedTime||0,koEffects:game.koEffects||[],smashBall:game.smashBall||null,cinematic:game.cinematic||null,particles:game.particles,shake:game.shake,hazard:game.hazard||null,hazardTimer:game.hazardTimer,training:!!game.training,matchOptions:game.matchOptions||battleOptions
     }
+}
+
+function getDuckProfile(duckId) {
+  const duck = ducks.find((candidate) => candidate.id === duckId);
+  if (!duck) return null;
+  return {
+    id: duck.id,
+    name: duck.name,
+    colors: duck.colors,
+    stats: duck.stats,
+    derpy: duck.derpy,
+  };
 }
   
 function applySnapshot(s, networkEvents = []) {
@@ -669,6 +687,7 @@ function applySnapshot(s, networkEvents = []) {
   });
   querySelector('#editMapButton').hidden = !isHost || !mapEditorAccessUnlocked || !game.active;
   querySelector('#resetTrainingButton').hidden = !game.training;
+  querySelector('#infiniteStocksButton').hidden = !game.training;
   querySelector('#changeTrainingDuckButton').hidden = !game.training;
   querySelector('#spectatorStatus').hidden = !isSpectator;
   querySelector('#touchControls').hidden = isSpectator;
@@ -694,7 +713,8 @@ function renderBattleHud() {
   const local = getCurrentPlayer();
   const stamina = game.rulesMode === 'stamina';
   querySelector('#battleHud').innerHTML = game.entities.map((fighter) => {
-    const duck = ducks.find((candidate) => candidate.id === fighter.duckId);
+    const duck = ducks.find((candidate) => candidate.id === fighter.duckId) || fighter.duckProfile;
+    if (duck) getDuckGraphic(duck, fighter.hatId || '');
     const damage = Number.isFinite(fighter.damage) ? Math.max(0, fighter.damage) : 0;
     const hp = Math.max(0, 100 - Math.min(100, damage));
     const charge = Math.max(0, Math.min(100, (fighter.chargeFrames || 0) / CHARGED_ATTACK.maximumFrames * 100));
@@ -819,7 +839,7 @@ function interpolateRemoteFighters() {
 }
   
 const stageBackgroundImages = loadStageBackgrounds(STAGES);
-const drawBattle = createBattleRenderer({ runtime, querySelector, backgroundImages: stageBackgroundImages, spriteCache, getSpriteKey, accessoryImages, accessories, getVisibleBounds });
+const drawBattle = createBattleRenderer({ runtime, querySelector, backgroundImages: stageBackgroundImages, spriteCache, getSpriteKey, getDuckGraphic, accessoryImages, accessories, getVisibleBounds });
 
 // Canvas rendering
 function renderPendingGameEvents() {
@@ -1230,6 +1250,13 @@ querySelector('#resetTrainingButton').addEventListener('click', () => {
   simulation.resetTraining();
   querySelector('#battleResult').hidden = true;
   renderBattleHud();
+});
+querySelector('#infiniteStocksButton').addEventListener('click', () => {
+  if (!game.training) return;
+  game.infiniteStocks = !game.infiniteStocks;
+  const button = querySelector('#infiniteStocksButton');
+  button.setAttribute('aria-pressed', String(game.infiniteStocks));
+  button.textContent = `Infinite stocks: ${game.infiniteStocks ? 'On' : 'Off'}`;
 });
 querySelector('#readyButton').addEventListener('click', toggleReady);
 querySelector('#exitBattle').addEventListener('click', leaveRoom);
