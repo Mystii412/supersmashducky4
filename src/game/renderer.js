@@ -341,14 +341,15 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     const image = accessoryImages.get(`${imageKind}:${projectile.weaponId}`);
     if (!image?.complete) return false;
     const accessory = accessories.find((candidate) => candidate.id === projectile.weaponId);
+    const moveSetId = accessory?.moveSetId;
     const bounds = getVisibleBounds(image, `${imageKind}:${projectile.weaponId}`);
-    const maxWidth = projectile.spriteType === 'charged' ? 64 : projectile.weaponId === 'santa' ? 68 : 62;
-    const maxHeight = projectile.spriteType === 'charged' ? 62 : projectile.weaponId === 'klin' ? 76 : 68;
+    const maxWidth = projectile.spriteType === 'charged' ? 64 : moveSetId === 'santa' ? 68 : 62;
+    const maxHeight = projectile.spriteType === 'charged' ? 62 : moveSetId === 'klin' ? 76 : 68;
     const scale = Math.min(maxWidth / bounds.width, maxHeight / bounds.height)
       * (projectile.scale || 1) * (accessory?.weaponScale || 1);
     context.save();
     context.translate(projectile.x, projectile.y);
-    if (projectile.weaponId === 'klin' || projectile.spriteType === 'charged'
+    if (moveSetId === 'klin' || projectile.spriteType === 'charged'
         || projectile.kind === 'boomerang') context.rotate(Math.atan2(projectile.vy, projectile.vx));
     if (accessory?.weaponFlipX) context.scale(-1, 1);
     context.shadowColor = projectile.color;
@@ -893,8 +894,9 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
   }
 
   function drawEquippedWeapon(context, fighter, pose) {
-    if (!fighter.hatId || (!fighter.attackType && fighter.hatId !== 'leia')) return;
+    if (!fighter.hatId) return;
     const accessory = accessories.find((candidate) => candidate.id === fighter.hatId);
+    if (!accessory || (!fighter.attackType && accessory.moveSetId !== 'leia')) return;
     const weapon = accessory && accessoryImages.get(`weapon:${accessory.id}`);
     if (!weapon?.complete) return;
     const bounds = getVisibleBounds(weapon, `weapon:${accessory.id}`);

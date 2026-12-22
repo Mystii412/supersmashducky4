@@ -7,7 +7,6 @@ const ACCESSORY_SETTING_KEYS = [
 
 export function createAccessoryEditor({
   accessories,
-  defaultAccessories,
   getDucks,
   getDuckGraphic,
   spriteCache,
@@ -16,6 +15,7 @@ export function createAccessoryEditor({
   getVisibleBounds,
   invalidateAccessorySprites,
   querySelector,
+  escapeHtml,
   saveSettings,
   onChange,
 }) {
@@ -23,7 +23,7 @@ export function createAccessoryEditor({
   const canvas = querySelector('#accessoryPreview');
   const context = canvas.getContext('2d');
   const accessorySelect = querySelector('#accessorySelect');
-  const defaultSettings = new Map(defaultAccessories.map((accessory) => [accessory.id, { ...accessory }]));
+  const defaultSettings = new Map();
   const previewImage = new Image();
   let previewImageSource = '';
   let selectedAccessory = accessories[0];
@@ -32,18 +32,31 @@ export function createAccessoryEditor({
   let previewLayout = null;
   let draggingSetting = '';
 
-  accessorySelect.innerHTML = accessories.map((accessory) => (
-    `<option value="${accessory.id}">${accessory.name}</option>`
-  )).join('');
-
   function open() {
     modal.hidden = false;
+    refreshAccessoryOptions();
+    if (!accessories.length) {
+      querySelector('#accessoryEditorStatus').textContent = 'No duck skins are available to edit.';
+      return;
+    }
     selectedAccessory = accessories.find((accessory) => accessory.id === accessorySelect.value) || accessories[0];
     renderSettings();
     invalidateAccessorySprites();
     renderPreview();
     animationFrame = requestAnimationFrame(animatePreview);
     querySelector('#closeAccessoryEditor').focus();
+  }
+
+  function refreshAccessoryOptions() {
+    accessorySelect.innerHTML = accessories.map((accessory) => (
+      `<option value="${escapeHtml(accessory.id)}">${escapeHtml(accessory.name)}</option>`
+    )).join('');
+    for (const accessory of accessories) {
+      if (!defaultSettings.has(accessory.id)) {
+        defaultSettings.set(accessory.id, { ...accessory, ...accessory.defaultSettings });
+      }
+    }
+    querySelector('#copySharedFit').disabled = !accessories.length;
   }
 
   function close() {
@@ -302,6 +315,24 @@ export function createAccessoryEditor({
     }
   }
 
+  async function copySharedFit() {
+    if (!selectedAccessory) return;
+    const skinKey = selectedAccessory.slug || selectedAccessory.id;
+    const settings = Object.fromEntries(ACCESSORY_SETTING_KEYS.map((key) => [key, selectedAccessory[key]]));
+    const snippet = `${JSON.stringify(skinKey)}: ${JSON.stringify(settings, null, 2)},`;
+    const output = querySelector('#sharedFitOutput');
+    output.value = snippet;
+    output.hidden = false;
+    output.focus();
+    output.select();
+    try {
+      await navigator.clipboard.writeText(snippet);
+      querySelector('#accessoryEditorStatus').textContent = 'Copied. Paste this snippet here and I can make this skin fit the same for everyone.';
+    } catch {
+      querySelector('#accessoryEditorStatus').textContent = 'Snippet selected below. Copy it and paste it here to make this skin fit the same for everyone.';
+    }
+  }
+
   function isSettingsRecord(value) {
     return value && typeof value === 'object' && !Array.isArray(value);
   }
@@ -350,6 +381,7 @@ export function createAccessoryEditor({
     });
     querySelector('#resetAccessorySettings').addEventListener('click', resetSelectedAccessory);
     querySelector('#exportAccessorySettings').addEventListener('click', exportSettings);
+    querySelector('#copySharedFit').addEventListener('click', copySharedFit);
     querySelector('#importAccessorySettings').addEventListener('click', () => {
       querySelector('#accessorySettingsFile').click();
     });
@@ -365,6 +397,7 @@ export function createAccessoryEditor({
 
   function resetSelectedAccessory() {
     const defaults = defaultSettings.get(selectedAccessory.id);
+    if (!defaults) return;
     for (const key of ['hatAnchorX', 'hatAnchorY', 'hatScale', 'weaponPivotX', 'weaponPivotY', 'weaponOffsetX', 'weaponOffsetY', 'weaponScale', 'weaponSwingAngle', 'weaponFlipX']) {
       selectedAccessory[key] = defaults[key];
     }

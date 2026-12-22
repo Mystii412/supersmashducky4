@@ -12,7 +12,7 @@ import { createRosterUI } from './ui/roster.js';
 import { createAudioFeedback } from './ui/audio.js';
 import { createAccessoryEditor } from './ui/accessory-editor.js';
 import {
-  ACCESSORY_HATS, API_URL, ARENA, BATTLE_MODES, CHARGED_ATTACK, COLORS, CONTROL_LABELS, DEFAULT_CONTROLS, DEV_MENU_ACCESS_SEQUENCE, GUARD, ITEMS, MAP_EDITOR_ACCESS_SEQUENCE, MATCH_OPTIONS, SHEETS, SPRITE_SHEET, STAGES, TEST_DUCK_ACCESS_SEQUENCE, TIMING, getStageLayout, setStageGround, setStagePlatforms,
+  API_URL, ARENA, BATTLE_MODES, CHARGED_ATTACK, COLORS, CONTROL_LABELS, DEFAULT_CONTROLS, DEV_MENU_ACCESS_SEQUENCE, GUARD, ITEMS, MAP_EDITOR_ACCESS_SEQUENCE, MATCH_OPTIONS, SHEETS, SHARED_SKIN_FIT, SKIN_WEAPON_ART, SPRITE_SHEET, STAGES, TEST_DUCK_ACCESS_SEQUENCE, TIMING, getStageLayout, setStageGround, setStagePlatforms,
 } from './config.js';
 
 
@@ -70,8 +70,6 @@ let mapEditorAccessUnlocked = false;
 let mapEditorAccessProgress = 0;
 let testDuckAccessUnlocked = false;
 let testDuckAccessProgress = 0;
-let hatAccessUnlocked = false;
-let hatAccessProgress = 0;
 let devMenuAccessProgress = 0;
 let pressedKeys = new Set();
 let remoteTargets = new Map();
@@ -124,7 +122,6 @@ const runtime = {
   get showPlatforms() { return showPlatforms; },
   set showPlatforms(value) { showPlatforms = value; },
   get testDuckAccessUnlocked() { return testDuckAccessUnlocked; },
-  get hatAccessUnlocked() { return hatAccessUnlocked; },
   get pendingGameEvents() { return pendingGameEvents; },
   set matchResultRendered(value) { matchResultRendered = value; },
 };
@@ -155,13 +152,58 @@ function loadAccessorySettings() {
 }
 
 const savedAccessorySettings = loadAccessorySettings();
-const accessories = ACCESSORY_HATS.map((accessory) => {
+const accessories = [];
+
+function createSkinAccessory(skin) {
+  const moveSetId = getSkinMoveSetId(skin.slug);
+  const accessory = {
+    id: skin.id,
+    name: skin.name,
+    slug: skin.slug,
+    hat: skin.image,
+    moveSetId,
+    hatAnchorX: 86,
+    hatAnchorY: 6,
+    hatScale: 1,
+    flipX: false,
+    weaponPivotX: 0,
+    weaponPivotY: 0,
+    weaponOffsetX: 36,
+    weaponOffsetY: -12,
+    weaponScale: 1,
+    weaponSwingAngle: 2.2,
+    weaponFlipX: false,
+    ...(SKIN_WEAPON_ART[moveSetId] || {}),
+  };
+  const sharedSettings = SHARED_SKIN_FIT[skin.slug] || SHARED_SKIN_FIT[moveSetId] || {};
+  const defaultAccessory = { ...accessory, ...sharedSettings };
+  const defaultSettings = Object.fromEntries(ACCESSORY_SETTING_KEYS.map((key) => [key, defaultAccessory[key]]));
   const savedSettings = savedAccessorySettings?.[accessory.id] || {};
   const validSettings = Object.fromEntries(ACCESSORY_SETTING_KEYS
     .filter((key) => typeof savedSettings[key] === typeof accessory[key])
     .map((key) => [key, savedSettings[key]]));
-  return { ...accessory, ...validSettings };
-});
+  return { ...accessory, ...validSettings, ...sharedSettings, defaultSettings };
+}
+
+function getSkinMoveSetId(slug) {
+  const normalizedSlug = slug.toLowerCase().replace(/_hat$|-hat$/i, '').replaceAll('_', '-');
+  if (normalizedSlug.includes('vader')) return 'vader';
+  if (normalizedSlug.includes('straw') || normalizedSlug.includes('luffy')) return 'straw-hat';
+  if (normalizedSlug.includes('santa')) return 'santa';
+  if (normalizedSlug.includes('leia')) return 'leia';
+  if (normalizedSlug.includes('klin')) return 'klin';
+  if (normalizedSlug.includes('grinch')) return 'grinch';
+  return normalizedSlug;
+}
+
+async function loadDuckAccessories() {
+  const uniqueSkins = new Map();
+  for (const duck of ducks) {
+    for (const skin of duck.availableSkins) uniqueSkins.set(skin.id, skin);
+  }
+  accessories.splice(0, accessories.length, ...[...uniqueSkins.values()].map(createSkinAccessory));
+  await duckAssets.loadAccessoryImages(accessories);
+}
 
 function saveAccessorySettings() {
   const settings = Object.fromEntries(accessories.map((accessory) => [
@@ -178,10 +220,10 @@ function saveAccessorySettings() {
 
 const duckAssets = createDuckAssets({
   sheets: SHEETS,
-  accessories,
   spriteSheet: SPRITE_SHEET,
   colors: COLORS,
   escapeHtml,
+  assetBaseUrl: new URL('.', API_URL).href,
 });
 querySelector('#changeTrainingDuckButton').addEventListener('click', restartSelection);
 const { spriteLoadPromise, spriteCache, normalizeDuck, getDuckGraphic, getSpriteKey, accessoryImages, getVisibleBounds, invalidateAccessorySprites } = duckAssets;
@@ -220,8 +262,10 @@ async function loadDucks() {
       : responseData.ducks || responseData.data || responseData.results || [];
     if (!Array.isArray(duckRows)) throw new Error('Unexpected roster response');
     ducks = duckRows.map(normalizeDuck);
+    await loadDuckAccessories();
+    const ownedSkinCount = ducks.reduce((count, duck) => count + duck.availableSkins.length, 0);
     const message = duckAssets.spriteSheetsReady
-      ? ducks.length + ' ducks loaded ? unready ducks are locked'
+      ? `${ducks.length} ducks · ${ownedSkinCount} assigned skins loaded · unready ducks are locked`
       : 'Sprite sheets could not load ? ducks are locked';
     setApiStatus('ready', message);
     renderRoster();
@@ -251,7 +295,9 @@ function selectDuckForPlayer(duck) {
   if (!duck?.selectable || (duck.testOnly && !testDuckAccessUnlocked) || game.active) return;
   const player = getCurrentPlayer();
   if (!player) return;
-  if (player.hatId && !duck.ownedHats.includes(player.hatId) && !hatAccessUnlocked) player.hatId = '';
+  const ownedSkinIds = duck.availableSkins.map((skin) => skin.id);
+  if (player.hatId && !ownedSkinIds.includes(player.hatId)) player.hatId = '';
+  if (!player.hatId && ownedSkinIds.includes(duck.equippedSkinId)) player.hatId = duck.equippedSkinId;
   if (!isHost) {
     const hostConnection = connections.get('host');
     if (!hostConnection?.open) {
@@ -270,8 +316,8 @@ function selectDuckForPlayer(duck) {
 
 function selectHatForPlayer(duck, hatId) {
   const player = getCurrentPlayer();
-  const isOwned = duck?.ownedHats.includes(hatId);
-  if (!player || player.duckId !== duck.id || game.active || (hatId && !isOwned && !hatAccessUnlocked)) return;
+  const isOwned = duck?.availableSkins.some((skin) => skin.id === hatId);
+  if (!player || !duck || player.duckId !== duck.id || game.active || (hatId && !isOwned)) return;
   player.hatId = hatId;
   if (isHost) broadcastState();
   else {
@@ -292,7 +338,6 @@ const rosterUI = createRosterUI({
   querySelectorAll,
   getCurrentPlayer,
   getDuckGraphic,
-  accessories,
   escapeHtml,
   selectDuckForPlayer,
   selectHatForPlayer,
@@ -301,7 +346,6 @@ const { renderRoster, renderDuckDetails, renderPlayers } = rosterUI;
 
 const accessoryEditor = createAccessoryEditor({
   accessories,
-  defaultAccessories: ACCESSORY_HATS,
   getDucks: () => ducks,
   getDuckGraphic,
   spriteCache,
@@ -310,6 +354,7 @@ const accessoryEditor = createAccessoryEditor({
   getVisibleBounds,
   invalidateAccessorySprites,
   querySelector,
+  escapeHtml,
   saveSettings: saveAccessorySettings,
   onChange: () => {
     renderRoster();
@@ -1060,26 +1105,6 @@ function handleTestDuckAccessKey(event) {
   notify('Test ducks unlocked for this tab.');
 }
 
-function handleHatAccessKey(event) {
-  const isAccessScreen = ['lobby', 'select', 'stage'].includes(state.screen);
-  const isTextEntry = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
-  if (!isAccessScreen || isTextEntry || event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
-    hatAccessProgress = 0;
-    return;
-  }
-  const sequence = ['h', 'a', 't', 's'];
-  const pressedKey = event.key.toLowerCase();
-  hatAccessProgress = pressedKey === sequence[hatAccessProgress]
-    ? hatAccessProgress + 1
-    : pressedKey === sequence[0] ? 1 : 0;
-  if (hatAccessProgress !== sequence.length) return;
-  hatAccessProgress = 0;
-  if (hatAccessUnlocked) return;
-  hatAccessUnlocked = true;
-  if (hoverDuck) renderDuckDetails(hoverDuck);
-  notify('Hat testing unlocked for this tab. Select a duck to try the hats.');
-}
-
 function handleAccessoryEditorAccessKey(event) {
   const isAccessScreen = ['lobby', 'select', 'stage'].includes(state.screen);
   const isTextEntry = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
@@ -1102,7 +1127,6 @@ function handleAccessoryEditorAccessKey(event) {
 function bindUiEvents() {
 window.addEventListener('keydown', handleMapEditorAccessKey);
 window.addEventListener('keydown', handleTestDuckAccessKey);
-window.addEventListener('keydown', handleHatAccessKey);
 window.addEventListener('keydown', handleAccessoryEditorAccessKey);
 querySelector('#openAccessoryEditor').addEventListener('click', () => {
   querySelector('#settingsModal').hidden = true;

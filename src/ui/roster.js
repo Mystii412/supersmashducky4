@@ -7,7 +7,6 @@ export function createRosterUI({
   querySelectorAll,
   getCurrentPlayer,
   getDuckGraphic,
-  accessories,
   escapeHtml,
   selectDuckForPlayer,
   selectHatForPlayer,
@@ -44,18 +43,27 @@ export function createRosterUI({
 
     const visibleDucks = getFilteredDucks();
     const availableCount = runtime.ducks.length;
-    querySelector('#rosterCount').textContent = `${visibleDucks.length} / ${availableCount}`;
+    const ducksWithSkins = runtime.ducks.filter((duck) => duck.availableSkins.length).length;
+    querySelector('#rosterCount').textContent = `${visibleDucks.length} / ${availableCount} · ${ducksWithSkins} with skins`;
     if (!visibleDucks.length) {
       roster.innerHTML = '<div class="loading">No ducks match that search.</div>';
       return;
     }
 
     roster.innerHTML = `<div class="duck-grid">${visibleDucks.map(renderDuckCard).join('')}</div>`;
+    bindSkinImageFallbacks();
     for (const card of querySelectorAll('.duck-card')) {
       const duck = runtime.ducks.find((candidate) => candidate.id === card.dataset.duck);
       card.addEventListener('mouseenter', () => renderDuckDetails(duck));
       card.addEventListener('focus', () => renderDuckDetails(duck));
       card.addEventListener('click', () => selectDuckForPlayer(duck));
+    }
+    for (const button of querySelectorAll('[data-card-skin]')) {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const duck = runtime.ducks.find((candidate) => candidate.id === button.dataset.duck);
+        selectHatForPlayer(duck, button.dataset.cardSkin);
+      });
     }
   }
 
@@ -73,8 +81,13 @@ export function createRosterUI({
     const unavailableClass = canSelectDuck ? '' : 'unavailable';
     const disabledAttribute = canSelectDuck ? '' : 'disabled';
     const ownerColor = owners[0]?.color || '#e8bd55';
-    const accessoryClass = owners[0]?.hatId ? 'has-accessory' : '';
-    return `<button type="button" class="duck-card ${isSelected ? 'selected ' : ''}${unavailableClass} ${accessoryClass}" style="--card-accent:${ownerColor}" data-duck="${escapeHtml(duck.id)}" ${disabledAttribute} aria-label="${escapeHtml(duck.name)}${isLockedTestDuck ? ' code locked' : duck.selectable ? '' : ' unavailable'}">${selectedRibbon}${unavailableLabel}<span class="duck-art">${getDuckGraphic(duck, owners[0]?.hatId || '')}</span><span class="duck-name">${escapeHtml(duck.name)}</span></button>`;
+    const localOwner = owners.find((player) => player.id === runtime.myPlayerId);
+    const selectedHatId = localOwner?.hatId || owners.find((player) => player.hatId)?.hatId || '';
+    const canEquipSkin = localOwner?.duckId === duck.id && !runtime.game.active;
+    const skinControls = duck.availableSkins.length
+      ? `<div class="hat-choices card-hat-choices" aria-label="Owned skins for ${escapeHtml(duck.name)}">${duck.availableSkins.map((skin) => `<button type="button" data-card-skin="${escapeHtml(skin.id)}" data-duck="${escapeHtml(duck.id)}" class="hat-choice ${selectedHatId === skin.id ? 'selected' : ''}" aria-label="Equip ${escapeHtml(skin.name)} on ${escapeHtml(duck.name)}" title="${escapeHtml(skin.name)}" ${canEquipSkin ? '' : 'disabled'}>${skin.image ? `<img src="${escapeHtml(skin.image)}" alt="">` : `<span>${escapeHtml(skin.name)}</span>`}</button>`).join('')}${selectedHatId ? `<button type="button" data-card-skin="" data-duck="${escapeHtml(duck.id)}" class="hat-unequip card-hat-unequip" aria-label="Unequip skin from ${escapeHtml(duck.name)}" title="Unequip skin" ${canEquipSkin ? '' : 'disabled'}>×</button>` : ''}</div>`
+      : '<div class="duck-skins-empty">No owned skins</div>';
+    return `<div class="duck-card-shell"><button type="button" class="duck-card ${isSelected ? 'selected ' : ''}${unavailableClass}" style="--card-accent:${ownerColor}" data-duck="${escapeHtml(duck.id)}" ${disabledAttribute} aria-label="${escapeHtml(duck.name)}${isLockedTestDuck ? ' code locked' : duck.selectable ? '' : ' unavailable'}">${selectedRibbon}${unavailableLabel}<span class="duck-art">${getDuckGraphic(duck, selectedHatId)}</span><span class="duck-name">${escapeHtml(duck.name)}</span></button>${skinControls}</div>`;
   }
 
   function renderDuckDetails(duck) {
@@ -87,11 +100,9 @@ export function createRosterUI({
     const currentPlayer = getCurrentPlayer();
     const selectedHatId = currentPlayer?.duckId === duck.id ? currentPlayer.hatId || '' : '';
     const canEquipHat = currentPlayer?.duckId === duck.id;
-    const selectedAccessory = accessories.find((accessory) => accessory.id === selectedHatId);
-    const hatChoices = accessories.filter((accessory) => (
-      runtime.hatAccessUnlocked || duck.ownedHats.includes(accessory.id)
-    ));
-    const hatControls = hatChoices.length ? `<div class="hat-choices"><span>HATS</span>${hatChoices.map((accessory) => `<button type="button" data-hat="${accessory.id}" class="hat-choice ${selectedHatId === accessory.id ? 'selected' : ''}" aria-label="Equip ${escapeHtml(accessory.name)}" title="${escapeHtml(accessory.name)}" ${canEquipHat ? '' : 'disabled'}><img class="${accessory.flipX ? 'flipped' : ''}" src="${accessory.hat}" alt=""></button>`).join('')}${selectedHatId ? '<button type="button" data-hat="" class="hat-unequip" aria-label="Unequip hat" title="Unequip hat" ' + (canEquipHat ? '' : 'disabled') + '>Unequip</button>' : ''}</div>` : '';
+    const selectedSkin = duck.availableSkins.find((skin) => skin.id === selectedHatId);
+    const hatChoices = duck.availableSkins;
+    const hatControls = hatChoices.length ? `<div class="hat-choices"><span>SKINS</span>${hatChoices.map((skin) => `<button type="button" data-hat="${escapeHtml(skin.id)}" class="hat-choice ${selectedHatId === skin.id ? 'selected' : ''}" aria-label="Equip ${escapeHtml(skin.name)}" title="${escapeHtml(skin.name)}" ${canEquipHat ? '' : 'disabled'}>${skin.image ? `<img src="${escapeHtml(skin.image)}" alt="">` : `<span>${escapeHtml(skin.name)}</span>`}</button>`).join('')}${selectedHatId ? '<button type="button" data-hat="" class="hat-unequip" aria-label="Unequip skin" title="Unequip skin" ' + (canEquipHat ? '' : 'disabled') + '>Unequip</button>' : ''}</div>` : '';
     const missingData = duck.selectable
       ? ''
       : `<div class="detail-bio" style="color:#ff9389;margin-top:9px">Missing required ${escapeHtml(duck.missing.join(' and '))} data.</div>`;
@@ -102,7 +113,7 @@ export function createRosterUI({
       <div class="detail-creator">Built by ${escapeHtml(duck.creator)}</div>
       <p class="detail-bio">${escapeHtml(duck.description || 'No description provided.')}</p>
       <div class="detail-creator">Light · Heavy · Charged attack</div>
-      ${selectedAccessory ? `<div class="detail-creator">${escapeHtml(selectedAccessory.name)} moveset equipped</div>` : ''}
+      ${selectedSkin ? `<div class="detail-creator">${escapeHtml(selectedSkin.name)} equipped</div>` : ''}
       ${hatControls}
       <div class="stats">${renderStatRow(duck, 'Strength', 'strength')}${renderStatRow(duck, 'Health', 'health')}${renderStatRow(duck, 'Focus', 'focus')}</div>
       ${missingData}`;
@@ -111,6 +122,17 @@ export function createRosterUI({
         event.stopPropagation();
         selectHatForPlayer(duck, button.dataset.hat);
       });
+    }
+    bindSkinImageFallbacks();
+  }
+
+  function bindSkinImageFallbacks() {
+    for (const image of querySelectorAll('.hat-choice img')) {
+      image.addEventListener('error', () => {
+        const fallback = document.createElement('span');
+        fallback.textContent = image.closest('button')?.title || 'Skin';
+        image.replaceWith(fallback);
+      }, { once: true });
     }
   }
 

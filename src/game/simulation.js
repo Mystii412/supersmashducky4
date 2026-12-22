@@ -871,7 +871,7 @@ function startInputAttack(fighter, input, pressed) {
   const moveset = getFighterMoveset(fighter);
   if (pressed.smashPressed) {
     const heavyMove = moveset.heavy;
-    if (fighter.hatId === 'straw-hat' && input.down && !fighter.grounded) {
+    if (getFighterMoveSetId(fighter) === 'straw-hat' && input.down && !fighter.grounded) {
       startAttack(fighter, 'luffy-slam', CHARGED_ATTACK.luffySlamDuration, 0, heavyMove.cooldown);
       fighter.vy = Math.max(fighter.vy, CHARGED_ATTACK.luffySlamFallSpeed);
       fighter.luffySlamTriggered = false;
@@ -933,7 +933,7 @@ function resolveFighterAttack(fighter) {
   if (lightMove.projectile) {
     if (!fighter.attackProjectileFired) {
       const projectile = createWeaponProjectile(fighter, lightMove.projectile, 0);
-      if (fighter.hatId === 'leia') runtime.pendingGameEvents.push({ type: 'gunshot' });
+      if (getFighterMoveSetId(fighter) === 'leia') runtime.pendingGameEvents.push({ type: 'gunshot' });
       runtime.game.projectiles.push(projectile);
       fighter.attackProjectileFired = true;
     }
@@ -950,7 +950,11 @@ function useFinalSmashInput(fighter, chargePressed) {
 }
 
 function getFighterMoveset(fighter) {
-  return WEAPON_MOVESETS[fighter.hatId] || DEFAULT_MOVESET;
+  return WEAPON_MOVESETS[getFighterMoveSetId(fighter)] || DEFAULT_MOVESET;
+}
+
+function getFighterMoveSetId(fighter) {
+  return runtime.accessories.find((accessory) => accessory.id === fighter.hatId)?.moveSetId || '';
 }
 
 function performChargedAttack(fighter, input, chargeFrames) {
@@ -1042,7 +1046,7 @@ function createWeaponProjectile(fighter, move, chargeRatio, input = {}) {
   const projectileY = fighter.y + (accessory?.projectileOriginY ?? accessory?.weaponOffsetY ?? COMBAT.attackOriginYOffset);
   const projectile = {
     ownerId: fighter.id,
-    kind: fighter.hatId === 'leia' ? 'bullet' : 'weapon-projectile',
+    kind: getFighterMoveSetId(fighter) === 'leia' ? 'bullet' : 'weapon-projectile',
     weaponId: fighter.hatId,
     x: projectileX,
     y: projectileY,
@@ -1054,7 +1058,7 @@ function createWeaponProjectile(fighter, move, chargeRatio, input = {}) {
     power: move.damage || 7,
     gravity: move.gravity || 0,
     hitIds: [],
-    showWeaponSprite: fighter.hatId !== 'leia',
+    showWeaponSprite: getFighterMoveSetId(fighter) !== 'leia',
     special: false,
   };
   spawnParticles(projectileX, projectileY, projectile.color, 10 + Math.round(chargeRatio * 5));

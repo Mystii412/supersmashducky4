@@ -1,7 +1,7 @@
 // Loads and caches the duck sprite sheets, validates and normalizes duck data,
 // and assembles each duck from its colored sprite parts. It also provides
 // helpers used to display the composed sprites in the roster and game.
-export function createDuckAssets({ sheets, accessories, spriteSheet, colors, escapeHtml }) {
+export function createDuckAssets({ sheets, spriteSheet, colors, escapeHtml, assetBaseUrl }) {
   const spriteImages = new Map();
   const accessoryImages = new Map();
   const accessoryBounds = new Map();
@@ -9,21 +9,14 @@ export function createDuckAssets({ sheets, accessories, spriteSheet, colors, esc
   let accessoryVersion = 0;
   let sheetsReady = false;
 
-  const spriteLoadPromise = Promise.all(
-    [...Object.entries(sheets), ...accessories.flatMap((accessory) => [
-      [`hat:${accessory.id}`, accessory.hat],
-      ...(accessory.weapon ? [[`weapon:${accessory.id}`, accessory.weapon]] : []),
-      ...(accessory.backpack ? [[`backpack:${accessory.id}`, accessory.backpack]] : []),
-      ...(accessory.chargedProjectile ? [[`charged:${accessory.id}`, accessory.chargedProjectile]] : []),
-    ])].map(([name, source]) => new Promise((resolve) => {
-      const image = new Image();
-      image.onload = () => resolve([name, image, true]);
-      image.onerror = () => resolve([name, image, false]);
-      image.src = source;
-    })),
-  ).then((loadedSheets) => {
+  const spriteLoadPromise = Promise.all(Object.entries(sheets).map(([name, source]) => new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve([name, image, true]);
+    image.onerror = () => resolve([name, image, false]);
+    image.src = source;
+  }))).then((loadedSheets) => {
     loadedSheets.forEach(([name, image, loaded]) => {
-      if (loaded) (name.startsWith('hat:') || name.startsWith('weapon:') || name.startsWith('backpack:') || name.startsWith('charged:') ? accessoryImages : spriteImages).set(name, image);
+      if (loaded) spriteImages.set(name, image);
     });
     sheetsReady = Object.keys(sheets).every((name) => loadedSheets.find(([loadedName]) => loadedName === name)?.[2]);
     return sheetsReady;
@@ -51,7 +44,8 @@ export function createDuckAssets({ sheets, accessories, spriteSheet, colors, esc
       colors: duckColors,
       stats: duckStats,
       derpy: !!rawDuck.derpy,
-      ownedHats: getOwnedHats(rawDuck),
+      availableSkins: normalizeAvailableSkins(rawDuck.available_skins || rawDuck.availableSkins || rawDuck.skins),
+      equippedSkinId: getSkinId(rawDuck.skin_equiped || rawDuck.skin_equipped || rawDuck.equippedSkin),
       testOnly: isTestDuck(rawDuck, name),
       selectable: hasRequiredStats && hasSpriteColors && sheetsReady,
       missing: [
@@ -62,13 +56,56 @@ export function createDuckAssets({ sheets, accessories, spriteSheet, colors, esc
     };
   }
 
-  function getOwnedHats(rawDuck) {
-    const ownership = rawDuck.hats || rawDuck.hatOwnership || {};
-    return accessories.filter((accessory) => {
-      const hatFlag = (Array.isArray(ownership) ? ownership.includes(accessory.id) : typeof ownership === 'string' ? ownership === accessory.id : ownership[accessory.id]) ?? rawDuck[`${accessory.id}Hat`]
-        ?? rawDuck.ownsHat ?? rawDuck.hatOwned ?? rawDuck.hasHat ?? rawDuck.hat;
-      return hatFlag === true || hatFlag === 'true' || hatFlag === accessory.id;
-    }).map((accessory) => accessory.id);
+  function normalizeAvailableSkins(skins) {
+    if (!Array.isArray(skins)) return [];
+    return skins.map((skin) => {
+      if (typeof skin === 'string' || typeof skin === 'number') {
+        return { id: String(skin), name: String(skin), slug: '', description: '', image: '', imageMimeType: '' };
+      }
+      if (!skin || typeof skin !== 'object') return null;
+      return {
+        id: getSkinId(skin),
+        name: String(skin.name || skin.slug || 'Duck skin'),
+        slug: String(skin.slug || ''),
+        description: String(skin.description || ''),
+        image: resolveSkinImage(skin.imagePath || skin.image_path || skin.imageUrl || skin.image_url || skin.image),
+        imageMimeType: String(skin.imageMimeType || ''),
+      };
+    }).filter((skin) => skin?.id);
+  }
+
+  function getSkinId(skin) {
+    if (typeof skin === 'string' || typeof skin === 'number') return String(skin);
+    if (!skin || typeof skin !== 'object') return '';
+    return String(skin.skin_id || skin.skinId || skin._id || skin.id || '');
+  }
+
+  function resolveSkinImage(imagePath) {
+    if (typeof imagePath !== 'string' || !imagePath.trim()) return '';
+    try {
+      return new URL(imagePath, assetBaseUrl).href;
+    } catch {
+      return '';
+    }
+  }
+
+  async function loadAccessoryImages(accessoriesToLoad) {
+    const imageEntries = accessoriesToLoad.flatMap((accessory) => [
+      ...(accessory.hat ? [[`hat:${accessory.id}`, accessory.hat]] : []),
+      ...(accessory.weapon ? [[`weapon:${accessory.id}`, accessory.weapon]] : []),
+      ...(accessory.backpack ? [[`backpack:${accessory.id}`, accessory.backpack]] : []),
+      ...(accessory.chargedProjectile ? [[`charged:${accessory.id}`, accessory.chargedProjectile]] : []),
+    ]).filter(([name]) => !accessoryImages.has(name));
+    const loadedImages = await Promise.all(imageEntries.map(([name, source]) => new Promise((resolve) => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.onload = () => resolve([name, image]);
+      image.onerror = () => resolve([name, null]);
+      image.src = source;
+    })));
+    for (const [name, image] of loadedImages) {
+      if (image) accessoryImages.set(name, image);
+    }
   }
 
   function isTestDuck(rawDuck, name) {
@@ -193,6 +230,7 @@ export function createDuckAssets({ sheets, accessories, spriteSheet, colors, esc
     invalidateAccessorySprites,
     getSpriteKey,
     spriteLoadPromise,
+    loadAccessoryImages,
     normalizeDuck,
     getDuckGraphic,
   };
