@@ -35,7 +35,14 @@ export function createPeerRoom(runtime, ui) {
   }
 
   function registerHostPeerEvents(hostPeer, code, hostName) {
+    const openTimer = window.setTimeout(() => {
+      if (runtime.peer === hostPeer) return;
+      ui.querySelector('#createRoom').disabled = false;
+      ui.setNotice('Room service did not respond. Check this device’s connection or firewall and try again.');
+      hostPeer.destroy();
+    }, TIMING.peerSignalingTimeoutMs);
     hostPeer.on('open', () => {
+      window.clearTimeout(openTimer);
       runtime.peer = hostPeer;
       runtime.roomCode = code;
       runtime.isHost = true;
@@ -55,7 +62,10 @@ export function createPeerRoom(runtime, ui) {
     });
     hostPeer.on('connection', registerPlayerConnection);
     hostPeer.on('disconnected', () => restorePeerSignaling(hostPeer));
-    hostPeer.on('error', handleHostPeerError);
+    hostPeer.on('error', (error) => {
+      window.clearTimeout(openTimer);
+      handleHostPeerError(error);
+    });
   }
 
   function restorePeerSignaling(peer) {
@@ -225,7 +235,12 @@ export function createPeerRoom(runtime, ui) {
     const attempt = guestAttempt;
     const guestPeer = new window.Peer();
     let hasWelcome = false;
+    let welcomeTimer = 0;
+    const openTimer = window.setTimeout(() => {
+      failGuestAttempt(attempt, guestPeer, 'Could not reach the PeerJS room service. Check this laptop’s connection or firewall and retry.');
+    }, TIMING.peerSignalingTimeoutMs);
     guestPeer.on('open', () => {
+      window.clearTimeout(openTimer);
       runtime.peer = guestPeer;
       const reconnectMetadata = reconnectRole === 'spectator'
         ? { reconnectSpectatorId: runtime.myPlayerId }
@@ -235,19 +250,45 @@ export function createPeerRoom(runtime, ui) {
         reliable: true,
       });
       runtime.connections.set('host', connection);
+      welcomeTimer = window.setTimeout(() => {
+        failGuestAttempt(attempt, guestPeer, 'Connected to the room service, but the host did not respond. Check that the host is still in the room and try again.');
+      }, TIMING.roomWelcomeTimeoutMs);
       connection.on('open', () => ui.setNotice('Connected. Syncing room…'));
-      connection.on('data', (message) => handleGuestMessage(message, connection, () => { hasWelcome = true; }));
+      connection.on('data', (message) => {
+        window.clearTimeout(welcomeTimer);
+        handleGuestMessage(message, connection, () => { hasWelcome = true; });
+      });
       connection.on('close', () => {
+        window.clearTimeout(welcomeTimer);
         if (attempt === guestAttempt) handleGuestDisconnect(hasWelcome, code, playerName);
       });
       connection.on('error', () => {
+        window.clearTimeout(welcomeTimer);
         if (attempt === guestAttempt) handleGuestConnectionError(hasWelcome, code, playerName);
       });
     });
     guestPeer.on('error', (error) => {
+      window.clearTimeout(openTimer);
+      window.clearTimeout(welcomeTimer);
       if (attempt === guestAttempt) handleGuestPeerError(error, hasWelcome, code, playerName);
     });
     guestPeer.on('disconnected', () => restorePeerSignaling(guestPeer));
+  }
+
+  function failGuestAttempt(attempt, guestPeer, message) {
+    if (attempt !== guestAttempt) return;
+    if (reconnectSession?.expiresAt) {
+      guestPeer.destroy();
+      if (runtime.peer === guestPeer) runtime.peer = null;
+      scheduleGuestRetry(reconnectSession.code, reconnectSession.name);
+      return;
+    }
+    ui.setNotice(message);
+    ui.querySelector('#joinRoom').disabled = false;
+    runtime.connections.delete('host');
+    intentionalLeave = true;
+    if (runtime.peer === guestPeer) runtime.peer = null;
+    guestPeer.destroy();
   }
 
   const guestMessageHandlers = {
@@ -267,6 +308,7 @@ export function createPeerRoom(runtime, ui) {
   }
 
   function rejectGuestJoin(connection, message) {
+    intentionalLeave = true;
     ui.setNotice(message);
     connection.close();
     runtime.peer?.destroy();
@@ -363,6 +405,12 @@ export function createPeerRoom(runtime, ui) {
     if (intentionalLeave) return;
     if (!hasWelcome) {
       if (reconnectSession?.expiresAt) scheduleGuestRetry(code, playerName);
+      else {
+        ui.setNotice('The room closed the connection before sending its details. Check the room code and host, then retry.');
+        ui.querySelector('#joinRoom').disabled = false;
+        runtime.peer?.destroy();
+        runtime.peer = null;
+      }
       return;
     }
     if (!reconnectSession) return handleHostClosing();
@@ -416,6 +464,7 @@ export function createPeerRoom(runtime, ui) {
       return;
     }
     ui.setNotice('Could not join. Check the code and make sure the host is still connected.');
+    intentionalLeave = true;
     runtime.peer?.destroy();
     runtime.peer = null;
     ui.querySelector('#joinRoom').disabled = false;
@@ -432,6 +481,7 @@ export function createPeerRoom(runtime, ui) {
       : `Could not join room (${error.type}).`;
     ui.setNotice(message);
     ui.querySelector('#joinRoom').disabled = false;
+    intentionalLeave = true;
     runtime.peer?.destroy();
     runtime.peer = null;
   }

@@ -399,6 +399,8 @@ export const PLATFORM_DROP = {
 };
 export const TIMING = {
   simulationFramesPerSecond: 60,
+  peerSignalingTimeoutMs: 12000,
+  roomWelcomeTimeoutMs: 12000,
   inputSendIntervalMs: 90,
   snapshotIntervalMs: 55,
   cinematicSnapshotIntervalMs: 45,
