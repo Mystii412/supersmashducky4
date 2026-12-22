@@ -1,7 +1,7 @@
 // Manages online room creation and joining with PeerJS, including room-code
 // connections, player identity and color assignment, message routing, and
 // connection cleanup. UI and simulation actions are supplied as callbacks.
-import { BATTLE_MODES, MATCH_OPTIONS, PLAYER_COLORS } from '../config.js';
+import { BATTLE_MODES, MATCH_OPTIONS, PLAYER_COLORS, TIMING } from '../config.js';
 
 const ALLOWED_INPUTS = ['left', 'right', 'jump', 'up', 'down', 'attack', 'smash', 'special', 'dropItem', 'shield'];
 
@@ -89,6 +89,18 @@ export function createPeerRoom(runtime, ui) {
         delete roomMember.reconnectExpiresAt;
         window.clearTimeout(reconnectTimers.get(roomMember.id));
         reconnectTimers.delete(roomMember.id);
+      } else if (connection.metadata?.spectateOnly) {
+        if (runtime.spectators.length >= MATCH_OPTIONS.spectatorLimit) return rejectConnection(connection, 'full');
+        role = 'spectator';
+        const spectatorNumber = [1, 2, 3, 4].find((candidateNumber) => (
+          !runtime.spectators.some((candidate) => candidate.id === `s${candidateNumber}`)
+        ));
+        roomMember = {
+          id: `s${spectatorNumber}`,
+          name: (connection.metadata?.name || 'Spectator').slice(0, 16),
+          online: true,
+        };
+        runtime.spectators.push(roomMember);
       } else if (!runtime.game.active && !runtime.stageSelectionOpen && runtime.players.length < 4) {
         const slot = [1, 2, 3, 4].find((candidateSlot) => (
           !runtime.players.some((candidate) => candidate.slot === candidateSlot)
@@ -203,10 +215,10 @@ export function createPeerRoom(runtime, ui) {
     const playerName = ui.querySelector('#guestName').value.trim() || 'Player';
     ui.querySelector('#joinRoom').disabled = true;
     ui.setNotice('Joining room…');
-    connectToRoom(code, playerName, null);
+    connectToRoom(code, playerName, null, ui.querySelector('#spectateOnlyToggle').checked);
   }
 
-  function connectToRoom(code, playerName, reconnectRole) {
+  function connectToRoom(code, playerName, reconnectRole, spectateOnly = false) {
     intentionalLeave = false;
     if (!reconnectRole) reconnectSession = null;
     guestAttempt += 1;
@@ -219,7 +231,7 @@ export function createPeerRoom(runtime, ui) {
         ? { reconnectSpectatorId: runtime.myPlayerId }
         : reconnectRole === 'fighter' ? { reconnectPlayerId: runtime.myPlayerId } : {};
       const connection = guestPeer.connect(toPeerId(code), {
-        metadata: { name: playerName.slice(0, 16), ...reconnectMetadata },
+        metadata: { name: playerName.slice(0, 16), ...(spectateOnly ? { spectateOnly: true } : {}), ...reconnectMetadata },
         reliable: true,
       });
       runtime.connections.set('host', connection);
@@ -246,6 +258,7 @@ export function createPeerRoom(runtime, ui) {
     'game-start': (message) => acceptGameStart(message),
     'game-state': (message) => ui.applySnapshot(message.game, message.events),
     'select-again': (message) => acceptSelectionAgain(message),
+    kicked: () => handleKicked(),
   };
 
   function handleGuestMessage(message, connection, markWelcomed) {
@@ -375,7 +388,7 @@ export function createPeerRoom(runtime, ui) {
     connectToRoom(code, playerName, reconnectSession.role);
   }
 
-  function handleHostClosing() {
+  function handleHostClosing(notice = 'Host disconnected. The room has closed.') {
     intentionalLeave = true;
     window.clearTimeout(guestRetryTimer);
     if (runtime.gameFrame) cancelAnimationFrame(runtime.gameFrame);
@@ -385,11 +398,15 @@ export function createPeerRoom(runtime, ui) {
     reconnectSession = null;
     runtime.isSpectator = false;
     ui.setConnection(false, 'ROOM DISCONNECTED');
-    ui.notify('Host disconnected. The room has closed.');
+    ui.notify(notice);
     ui.setActiveScreen('lobby');
     runtime.peer?.destroy();
     runtime.peer = null;
     ui.querySelector('#joinRoom').disabled = false;
+  }
+
+  function handleKicked() {
+    handleHostClosing('The host removed you from the room.');
   }
 
   function handleGuestConnectionError(hasWelcome, code, playerName) {
@@ -469,6 +486,24 @@ export function createPeerRoom(runtime, ui) {
     ui.broadcastState();
   }
 
+  function kickPlayer(memberId) {
+    if (!runtime.isHost || memberId === runtime.myPlayerId) return;
+    const player = runtime.players.find((candidate) => candidate.id === memberId);
+    const spectator = runtime.spectators.find((candidate) => candidate.id === memberId);
+    if (!player && !spectator) return;
+
+    const connection = runtime.connections.get(memberId);
+    runtime.connections.delete(memberId);
+    window.clearTimeout(reconnectTimers.get(memberId));
+    reconnectTimers.delete(memberId);
+    if (connection?.open) connection.send({ type: 'kicked' });
+    if (connection) window.setTimeout(() => connection.close(), TIMING.kickNoticeDelayMs);
+    runtime.players = runtime.players.filter((candidate) => candidate.id !== memberId);
+    runtime.spectators = runtime.spectators.filter((candidate) => candidate.id !== memberId);
+    if (player && runtime.game.active) ui.removeDisconnectedFighter(memberId);
+    ui.broadcastState();
+  }
+
   function handleInputMessage(playerId, _player, message) {
     if (!runtime.game.active) return;
     runtime.game.inputs[playerId] = Object.fromEntries(
@@ -542,5 +577,5 @@ export function createPeerRoom(runtime, ui) {
     ui.setNotice('You left the room.');
   }
 
-  return { hostRoom, joinExisting, copyRoomCode, leaveRoom };
+  return { hostRoom, joinExisting, copyRoomCode, leaveRoom, kickPlayer };
 }

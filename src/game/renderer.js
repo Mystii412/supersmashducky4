@@ -1,10 +1,10 @@
 // Canvas presentation layer for the live match. It reads the current runtime
 // state and draws stage art, duck sprites and poses, combat effects, items,
 // and overlays; game rules and networking are handled by separate modules.
-import { ARENA, CAMERA, ITEMS, KO_EFFECT, SPAWN_PLATFORM, SPRITE_SHEET, VFX, getStageLayout } from '../config.js';
+import { ARENA, CAMERA, ITEMS, KO_EFFECT, SPAWN_PLATFORM, SPRITE_SHEET, TIMING, VFX, getStageLayout } from '../config.js';
 import { drawStageBackground } from './stage-art.js';
 
-export function createBattleRenderer({ runtime, querySelector, backgroundImages, spriteCache, getSpriteKey, accessoryImages, accessories, getVisibleBounds }) {
+export function createBattleRenderer({ runtime, querySelector, backgroundImages, spriteCache, getSpriteKey, getDuckGraphic, accessoryImages, accessories, getVisibleBounds }) {
   const renderImages = new Map();
   let cameraLeft = 0;
   let cameraZoom = 1;
@@ -72,6 +72,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     drawFighters(context, runtime.game.entities);
     drawWeaponProjectiles(context, runtime.game.projectiles);
     drawParticles(context, runtime.game.particles);
+    drawFinalSmash(context, runtime.game.cinematic, runtime.game.entities, stage);
 
     // The outer save/restore contains the shake transform and any canvas state changes.
     context.restore();
@@ -181,6 +182,16 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     const visiblePlatforms = [...stage.platforms, { x: stage.playableLeft, w: stage.playableRight - stage.playableLeft, y: stage.floorY }];
     for (const platform of visiblePlatforms) {
       context.save();
+      if (platform.kind === 'wall') {
+        context.fillStyle = '#a95527';
+        context.shadowColor = '#ff9b4d';
+        context.shadowBlur = 13;
+        context.beginPath();
+        context.roundRect(platform.x, platform.y, platform.w, platform.h, 5);
+        context.fill();
+        context.restore();
+        continue;
+      }
       context.shadowColor = platform.solid ? '#73d8e8' : '#243b4a';
       context.shadowBlur = 13;
       const fill = context.createLinearGradient(0, platform.y, 0, platform.y + 17);
@@ -427,6 +438,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
       blaster: drawBlasterIcon,
       bomb: drawBombIcon,
       banana: drawBananaIcon,
+      sword: drawSwordIcon,
       heart: drawHeartIcon,
       shield: drawShieldIcon,
       isaac: drawIsaacIcon,
@@ -461,6 +473,27 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     context.beginPath();
     context.arc(8, -17, 3, 0, Math.PI * 2);
     context.fill();
+  }
+
+  function drawSwordIcon(context) {
+    context.fillStyle = '#c9f7ff';
+    context.beginPath();
+    context.moveTo(-2, 9);
+    context.lineTo(8, -13);
+    context.lineTo(15, -18);
+    context.lineTo(12, -9);
+    context.lineTo(3, 12);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.strokeStyle = '#ffd76b';
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(-6, 3);
+    context.lineTo(7, 8);
+    context.moveTo(-4, 5);
+    context.lineTo(-8, 12);
+    context.stroke();
   }
 
   function drawBananaIcon(context) {
@@ -587,7 +620,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
   function drawFighter(context, fighter) {
     if (fighter.eliminated || fighter.respawn > 0) return;
 
-    const duck = runtime.ducks.find((candidate) => candidate.id === fighter.duckId);
+    const duck = runtime.ducks.find((candidate) => candidate.id === fighter.duckId) || fighter.duckProfile;
     const pose = getFighterPose(fighter);
     drawFighterShadow(context, fighter);
     drawSpawnProtection(context, fighter);
@@ -596,11 +629,61 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     if (fighter.jumpStyle === 3 && fighter.jumpPose > 0) drawThirdJumpAura(context, fighter);
     if (fighter.flash > 0) drawHitFlash(context, fighter);
     drawFighterArtwork(context, fighter, duck, pose);
+    drawHeldSword(context, fighter, pose);
     drawDuckFeet(context, fighter, pose);
     drawDirectionalKick(context, fighter);
     drawAttackArc(context, fighter, pose.attackProgress, pose.lunge);
     drawSmashWindup(context, fighter);
     drawFighterLabel(context, fighter);
+    drawLedgeHangTimer(context, fighter);
+  }
+
+  function drawHeldSword(context, fighter, pose) {
+    if (fighter.weapon?.type !== 'sword' && fighter.attackType !== 'sword-swing') return;
+    const attackProgress = 1 - fighter.attackTimer / Math.max(1, fighter.attackDuration);
+    const swingAngle = fighter.attackType === 'sword-swing' ? -1.05 + attackProgress * 2.15 : -0.48;
+    context.save();
+    context.translate(fighter.x + fighter.facing * (20 + pose.lunge), fighter.y + 3 + pose.bob);
+    context.scale(fighter.facing, 1);
+    context.rotate(swingAngle);
+    context.shadowColor = '#8deeff';
+    context.shadowBlur = 12;
+    const blade = context.createLinearGradient(0, 0, 13, -58);
+    blade.addColorStop(0, '#b6edfa');
+    blade.addColorStop(0.55, '#fff');
+    blade.addColorStop(1, '#73d8f5');
+    context.fillStyle = blade;
+    context.beginPath();
+    context.moveTo(-3, -3);
+    context.lineTo(8, -49);
+    context.lineTo(15, -60);
+    context.lineTo(14, -45);
+    context.lineTo(4, 1);
+    context.closePath();
+    context.fill();
+    context.fillStyle = '#f2bd52';
+    context.fillRect(-8, -5, 20, 5);
+    context.fillStyle = '#704322';
+    context.fillRect(-2, -2, 5, 17);
+    context.restore();
+  }
+
+  function drawLedgeHangTimer(context, fighter) {
+    if (!fighter.ledgeGrabbed || fighter.ledgeHangTimer <= 0) return;
+    const secondsLeft = Math.ceil(fighter.ledgeHangTimer / TIMING.simulationFramesPerSecond);
+    context.save();
+    context.fillStyle = '#101b28e8';
+    context.strokeStyle = secondsLeft <= 3 ? '#ff7b67' : '#ffe38a';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(fighter.x - 19, fighter.y - 104, 38, 19, 8);
+    context.fill();
+    context.stroke();
+    context.fillStyle = '#fff8e2';
+    context.font = '900 11px system-ui,sans-serif';
+    context.textAlign = 'center';
+    context.fillText(`${secondsLeft}s`, fighter.x, fighter.y - 90);
+    context.restore();
   }
 
   function drawDuckFeet(context, fighter, pose) {
@@ -762,6 +845,14 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
         scaleY: 1.17,
       };
     }
+    if (fighter.attackType === 'sword-swing') {
+      return {
+        lunge: Math.sin(progress * Math.PI) * 8,
+        tilt: 0.08 + Math.sin(progress * Math.PI) * 0.12,
+        scaleX: 0.92,
+        scaleY: 1.05,
+      };
+    }
     if (fighter.attackType === 'special') {
       return { lunge: Math.sin(progress * Math.PI) * 9, tilt: -0.16, scaleX: 0.92, scaleY: 1.1 };
     }
@@ -854,7 +945,11 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
 
   function drawFighterArtwork(context, fighter, duck, pose) {
     const spriteKey = duck && getSpriteKey(duck.id, fighter.hatId || '');
-    const spriteData = spriteKey && spriteCache.get(spriteKey);
+    let spriteData = spriteKey && spriteCache.get(spriteKey);
+    if (duck && !spriteData) {
+      getDuckGraphic(duck, fighter.hatId || '');
+      spriteData = spriteCache.get(spriteKey);
+    }
     if (!spriteData) {
       drawFallbackDuck(context, fighter, pose);
       return;
@@ -978,6 +1073,7 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     if (fighter.hatId) return;
     const hasSwing = fighter.attackType.startsWith('jab')
       || fighter.attackType.startsWith('smash')
+      || fighter.attackType === 'sword-swing'
       || fighter.attackType === 'special';
     if (!fighter.attackType || fighter.attackWarmup > 0 || progress <= 0.12 || progress >= 0.88 || !hasSwing) return;
 
@@ -988,15 +1084,16 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
         ? Math.PI / 2
         : 0;
     const isSpecial = fighter.attackType === 'special';
+    const isSword = fighter.attackType === 'sword-swing';
     context.save();
     context.translate(fighter.x + fighter.facing * (24 + lunge), fighter.y - 8);
     context.scale(fighter.facing, 1);
     context.globalAlpha = Math.sin(sweep * Math.PI) * 0.9;
     context.lineCap = 'round';
-    context.strokeStyle = isSpecial ? '#ffe47b' : '#effaff';
-    context.shadowColor = isSpecial ? '#ffae32' : '#77ddff';
-    context.shadowBlur = isSpecial ? 24 : 17;
-    context.lineWidth = fighter.attackType.startsWith('smash') ? 11 : 6;
+    context.strokeStyle = isSword ? '#baf6ff' : isSpecial ? '#ffe47b' : '#effaff';
+    context.shadowColor = isSword ? '#43c8ff' : isSpecial ? '#ffae32' : '#77ddff';
+    context.shadowBlur = isSword ? 28 : isSpecial ? 24 : 17;
+    context.lineWidth = fighter.attackType.startsWith('smash') || isSword ? 11 : 6;
 
     const arcStart = arcCenterAngle - 0.9 + sweep * 1.8;
     context.beginPath();
@@ -1079,6 +1176,177 @@ export function createBattleRenderer({ runtime, querySelector, backgroundImages,
     }
     context.globalAlpha = 1;
     context.shadowBlur = 0;
+  }
+
+  function drawFinalSmash(context, cinematic, fighters, stage) {
+    if (!cinematic) return;
+    const owner = fighters.find((fighter) => fighter.id === cinematic.ownerId);
+    if (!owner) return;
+    if (cinematic.timer < 112) drawFinalSmashCharge(context, owner, cinematic.timer, stage);
+    else drawFinalSmashImpact(context, cinematic, owner, stage);
+  }
+
+  function drawFinalSmashCharge(context, owner, timer, stage) {
+    const charge = Math.min(1, timer / 112);
+    const screenDarkness = 0.28 + charge * 0.27;
+    context.save();
+    context.fillStyle = `rgba(5,7,20,${screenDarkness})`;
+    context.fillRect(0, 0, stage.width, ARENA.height);
+    const aura = context.createRadialGradient(owner.x, owner.y, 10, owner.x, owner.y, stage.width * 0.68);
+    aura.addColorStop(0, 'rgba(255,226,117,0.08)');
+    aura.addColorStop(0.18, 'rgba(182,93,255,0.13)');
+    aura.addColorStop(1, 'rgba(4,5,18,0.65)');
+    context.fillStyle = aura;
+    context.fillRect(0, 0, stage.width, ARENA.height);
+    context.restore();
+    drawFinalSmashEnergy(context, owner, timer, charge);
+  }
+
+  function drawFinalSmashEnergy(context, owner, timer, charge) {
+    context.save();
+    context.globalAlpha = 0.45 + charge * 0.55;
+    context.translate(owner.x, owner.y);
+    context.rotate(timer * 0.075);
+    context.shadowColor = '#ffe780';
+    context.shadowBlur = 24;
+    for (let ringIndex = 0; ringIndex < VFX.finalSmashChargeRings; ringIndex += 1) {
+      const radius = VFX.finalSmashChargeRadius + ringIndex * 17 + Math.sin(timer * 0.16 + ringIndex) * 6;
+      context.strokeStyle = ringIndex % 2 ? '#c988ff' : '#fff1a4';
+      context.lineWidth = ringIndex === 0 ? 3 : 1.5;
+      context.setLineDash(ringIndex === 1 ? [8, 10] : [2, 7]);
+      context.beginPath();
+      context.ellipse(0, 0, radius, radius * 0.34, ringIndex * 0.7, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.setLineDash([]);
+    drawUltimateChargeSparks(context, timer);
+    context.restore();
+  }
+
+  function drawUltimateChargeSparks(context, timer) {
+    for (let sparkIndex = 0; sparkIndex < 12; sparkIndex += 1) {
+      const angle = timer * 0.14 + sparkIndex * Math.PI / 6;
+      const radius = 32 + (sparkIndex % 4) * 15 + Math.sin(timer * 0.22 + sparkIndex) * 5;
+      context.fillStyle = sparkIndex % 3 ? '#fff4bd' : '#8feaff';
+      context.beginPath();
+      context.arc(Math.cos(angle) * radius, Math.sin(angle) * radius, 2 + (sparkIndex % 3), 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawFinalSmashImpact(context, cinematic, owner, stage) {
+    const impactFrame = cinematic.timer - 112;
+    const blastX = cinematic.impactX;
+    const blastY = cinematic.impactY;
+    const direction = cinematic.facing || 1;
+    const beamAlpha = Math.max(0, 1 - Math.max(0, impactFrame - 12) / 38);
+    drawFinalSmashBeam(context, owner, cinematic.impactX, direction, beamAlpha, impactFrame);
+    drawFinalSmashExplosion(context, blastX, blastY, impactFrame);
+    if (impactFrame < 14) {
+      context.save();
+      context.globalAlpha = VFX.finalSmashScreenFlash * (1 - impactFrame / 14);
+      context.fillStyle = '#fff9dc';
+      context.fillRect(0, 0, stage.width, ARENA.height);
+      context.restore();
+    }
+    drawFinalSmashAftershock(context, blastX, blastY, impactFrame);
+  }
+
+  function drawFinalSmashBeam(context, owner, impactX, direction, alpha, impactFrame) {
+    if (alpha <= 0) return;
+    const beamStartX = owner.x + direction * 24;
+    const beamEndX = impactX;
+    const beamY = owner.y - 10;
+    const beamGradient = context.createLinearGradient(beamStartX, beamY, beamEndX, beamY);
+    beamGradient.addColorStop(0, '#ffffff');
+    beamGradient.addColorStop(0.16, '#fff6ad');
+    beamGradient.addColorStop(0.52, '#fff');
+    beamGradient.addColorStop(1, '#ff704500');
+    context.save();
+    context.globalAlpha = alpha;
+    context.lineCap = 'round';
+    context.strokeStyle = beamGradient;
+    context.shadowColor = '#fff1a0';
+    context.shadowBlur = 34;
+    context.lineWidth = VFX.finalSmashBeamWidth;
+    context.beginPath();
+    context.moveTo(beamStartX, beamY);
+    context.lineTo(beamEndX, beamY);
+    context.stroke();
+    context.shadowBlur = 0;
+    context.strokeStyle = '#fff';
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(beamStartX, beamY);
+    context.lineTo(beamEndX, beamY);
+    context.stroke();
+    drawBeamEnergyStreaks(context, beamStartX, beamEndX, beamY, impactFrame);
+    context.restore();
+  }
+
+  function drawBeamEnergyStreaks(context, startX, endX, beamY, impactFrame) {
+    context.lineWidth = 2;
+    context.strokeStyle = '#b8f7ff';
+    for (let streakIndex = 0; streakIndex < 5; streakIndex += 1) {
+      const progress = (impactFrame * 0.11 + streakIndex * 0.21) % 1;
+      const x = startX + (endX - startX) * progress;
+      context.beginPath();
+      context.moveTo(x, beamY - 17 - streakIndex * 2);
+      context.lineTo(x + Math.sign(endX - startX) * 24, beamY + 17 + streakIndex * 2);
+      context.stroke();
+    }
+  }
+
+  function drawFinalSmashExplosion(context, centerX, centerY, impactFrame) {
+    const growth = Math.min(1, impactFrame / 22);
+    const radius = VFX.finalSmashBlastRadius * growth;
+    const fade = impactFrame < 26 ? 1 : Math.max(0, 1 - (impactFrame - 26) / 22);
+    if (radius <= 0 || fade <= 0) return;
+    context.save();
+    context.globalAlpha = fade;
+    context.shadowColor = '#ffb53f';
+    context.shadowBlur = 45;
+    const blast = context.createRadialGradient(centerX, centerY, 2, centerX, centerY, radius);
+    blast.addColorStop(0, '#fff');
+    blast.addColorStop(0.16, '#fff5bd');
+    blast.addColorStop(0.38, '#ffc345');
+    blast.addColorStop(0.68, '#ff583dcc');
+    blast.addColorStop(1, '#ed245100');
+    context.fillStyle = blast;
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.fill();
+    drawUltimateBurstRays(context, centerX, centerY, radius, impactFrame);
+    context.restore();
+  }
+
+  function drawUltimateBurstRays(context, centerX, centerY, radius, impactFrame) {
+    context.lineCap = 'round';
+    context.lineWidth = 3;
+    context.strokeStyle = '#fff7cb';
+    for (let rayIndex = 0; rayIndex < VFX.finalSmashBurstRays; rayIndex += 1) {
+      const angle = rayIndex * Math.PI * 2 / VFX.finalSmashBurstRays + impactFrame * 0.012;
+      const innerRadius = radius * (0.55 + rayIndex % 3 * 0.08);
+      context.beginPath();
+      context.moveTo(centerX + Math.cos(angle) * innerRadius, centerY + Math.sin(angle) * innerRadius);
+      context.lineTo(centerX + Math.cos(angle) * (radius + 18), centerY + Math.sin(angle) * (radius + 18));
+      context.stroke();
+    }
+  }
+
+  function drawFinalSmashAftershock(context, centerX, centerY, impactFrame) {
+    if (impactFrame < 8) return;
+    const progress = Math.min(1, (impactFrame - 8) / 48);
+    context.save();
+    context.globalAlpha = (1 - progress) * 0.82;
+    context.strokeStyle = '#fff4bf';
+    context.shadowColor = '#ff9f42';
+    context.shadowBlur = 20;
+    context.lineWidth = 8 * (1 - progress) + 2;
+    context.beginPath();
+    context.arc(centerX, centerY, progress * VFX.finalSmashShockwaveRadius, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
   }
 
   return drawBattle;

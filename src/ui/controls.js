@@ -6,7 +6,13 @@ import { CONTROL_LABELS, DEFAULT_CONTROLS } from '../config.js';
 export function createControlSettings({ runtime, querySelector, querySelectorAll, emptyInput, sendInput, setInputState, escapeHtml }) {
   const gamepadActions = emptyInput();
   const previousGamepadButtons = new Map();
-  const GAMEPAD_DEADZONE = 0.35;
+  const GAMEPAD_DEADZONE = 0.2;
+  const GAMEPAD_AXES = { horizontal: 0, vertical: 1, dpadHorizontal: 6, dpadVertical: 7 };
+  const GAMEPAD_CONTROL_LABELS = {
+    left: 'Left stick / D-pad ←', right: 'Left stick / D-pad →',
+    up: 'Left stick / D-pad ↑', down: 'Left stick / D-pad ↓',
+    jump: 'A', attack: 'X', smash: 'Y', special: 'B', dropItem: 'RB', shield: 'LB',
+  };
 
   function getConnectedGamepads() {
     return Array.from(navigator.getGamepads?.() || []).filter((gamepad) => gamepad?.connected);
@@ -14,7 +20,7 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
 
   function isGamepadButtonPressed(gamepad, buttonIndex) {
     const button = gamepad.buttons[buttonIndex];
-    return !!button?.pressed || (button?.value || 0) > 0.5;
+    return !!button?.pressed || (button?.value ?? 0) > 0.5;
   }
 
   function findActiveGamepad() {
@@ -22,19 +28,35 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     return gamepads.find((gamepad) => (
       gamepad.buttons.some((button) => button.pressed || button.value > 0.5)
       || gamepad.axes.some((axis) => Math.abs(axis) > GAMEPAD_DEADZONE)
-    )) || gamepads[0];
+    )) || gamepads[0] || null;
+  }
+
+  function readAxis(gamepad, axisIndex) {
+    return Number.isFinite(gamepad.axes[axisIndex]) ? gamepad.axes[axisIndex] : 0;
+  }
+
+  function getAxisDirection(gamepad, axisIndex, direction) {
+    const value = readAxis(gamepad, axisIndex);
+    if (Math.abs(value) <= GAMEPAD_DEADZONE) return false;
+    return direction === 'negative' ? value < 0 : value > 0;
+  }
+
+  function getMovementAxes(gamepad) {
+    if (gamepad.mapping === 'standard' || gamepad.axes.length < 4) return [0, 1];
+    const primaryActivity = Math.max(Math.abs(readAxis(gamepad, 0)), Math.abs(readAxis(gamepad, 1)));
+    const secondaryActivity = Math.max(Math.abs(readAxis(gamepad, 2)), Math.abs(readAxis(gamepad, 3)));
+    return secondaryActivity > primaryActivity ? [2, 3] : [0, 1];
   }
 
   function readGamepadInput(gamepad) {
-    const horizontalAxis = gamepad.axes[0] || 0;
-    const verticalAxis = gamepad.axes[1] || 0;
-    const dpadHorizontalAxis = gamepad.axes[6] || 0;
-    const dpadVerticalAxis = gamepad.axes[7] || 0;
+    const [horizontalAxis, verticalAxis] = getMovementAxes(gamepad);
+    const dpadHorizontalAxis = GAMEPAD_AXES.dpadHorizontal;
+    const dpadVerticalAxis = GAMEPAD_AXES.dpadVertical;
     const standardInput = {
-      left: isGamepadButtonPressed(gamepad, 14) || horizontalAxis < -GAMEPAD_DEADZONE || dpadHorizontalAxis < -GAMEPAD_DEADZONE,
-      right: isGamepadButtonPressed(gamepad, 15) || horizontalAxis > GAMEPAD_DEADZONE || dpadHorizontalAxis > GAMEPAD_DEADZONE,
-      up: isGamepadButtonPressed(gamepad, 12) || verticalAxis < -GAMEPAD_DEADZONE || dpadVerticalAxis < -GAMEPAD_DEADZONE,
-      down: isGamepadButtonPressed(gamepad, 13) || verticalAxis > GAMEPAD_DEADZONE || dpadVerticalAxis > GAMEPAD_DEADZONE,
+      left: isGamepadButtonPressed(gamepad, 14) || getAxisDirection(gamepad, horizontalAxis, 'negative') || getAxisDirection(gamepad, dpadHorizontalAxis, 'negative'),
+      right: isGamepadButtonPressed(gamepad, 15) || getAxisDirection(gamepad, horizontalAxis, 'positive') || getAxisDirection(gamepad, dpadHorizontalAxis, 'positive'),
+      up: isGamepadButtonPressed(gamepad, 12) || getAxisDirection(gamepad, verticalAxis, 'negative') || getAxisDirection(gamepad, dpadVerticalAxis, 'negative'),
+      down: isGamepadButtonPressed(gamepad, 13) || getAxisDirection(gamepad, verticalAxis, 'positive') || getAxisDirection(gamepad, dpadVerticalAxis, 'positive'),
       jump: isGamepadButtonPressed(gamepad, 0),
       attack: isGamepadButtonPressed(gamepad, 2),
       smash: isGamepadButtonPressed(gamepad, 3),
@@ -44,6 +66,11 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     };
     return Object.fromEntries(Object.entries(standardInput).map(([action, isPressed]) => {
       const binding = runtime.controlBindings[action];
+      if (binding.startsWith('GamepadAxis')) {
+        const [, axisName, direction] = binding.split(':');
+        const axisIndex = GAMEPAD_AXES[axisName] ?? Number(axisName.slice('axis'.length));
+        return [action, axisIndex === undefined ? isPressed : getAxisDirection(gamepad, axisIndex, direction)];
+      }
       if (!binding.startsWith('GamepadButton')) return [action, isPressed];
       const buttonIndex = Number(binding.slice('GamepadButton'.length));
       return [action, isGamepadButtonPressed(gamepad, buttonIndex)];
@@ -60,6 +87,17 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
         if (!runtime.remappingAction || !isPressed || wasPressed) return;
         assignBinding(`GamepadButton${buttonIndex}`);
       });
+      gamepad.axes.forEach((axisValue, axisIndex) => {
+        const key = `${gamepad.index}:axis:${axisIndex}`;
+        const previousDirection = previousGamepadButtons.get(key) || '';
+        const nextDirection = Math.abs(axisValue) > GAMEPAD_DEADZONE
+          ? axisValue < 0 ? 'negative' : 'positive'
+          : '';
+        previousGamepadButtons.set(key, nextDirection);
+        if (!runtime.remappingAction || !nextDirection || nextDirection === previousDirection) return;
+        const axisName = Object.keys(GAMEPAD_AXES).find((name) => GAMEPAD_AXES[name] === axisIndex) || `axis${axisIndex}`;
+        assignBinding(`GamepadAxis:${axisName}:${nextDirection}`);
+      });
     }
   }
 
@@ -67,8 +105,11 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     const gamepads = getConnectedGamepads();
     captureGamepadRemap(gamepads);
     if (runtime.state.screen === 'game' && !runtime.isSpectator && querySelector('#controlsModal').hidden) {
-      const gamepad = findActiveGamepad();
-      const controllerInput = gamepad ? readGamepadInput(gamepad) : emptyInput();
+      const controllerInputs = getConnectedGamepads().map(readGamepadInput);
+      const controllerInput = Object.fromEntries(Object.keys(emptyInput()).map((action) => [
+        action,
+        controllerInputs.some((input) => input[action]),
+      ]));
       const nextInput = Object.fromEntries(Object.keys(controllerInput).map((action) => {
         const binding = runtime.controlBindings[action];
         const otherInputPressed = [...runtime.pressedKeys].some((key) => (
@@ -110,6 +151,10 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
       MouseForward: 'MOUSE FORWARD',
     };
     if (key.startsWith('GamepadButton')) return `PAD ${Number(key.slice(13)) + 1}`;
+    if (key.startsWith('GamepadAxis:')) {
+      const [, axisName, direction] = key.split(':');
+      return `${axisName.replace(/([A-Z])/g, ' $1').toUpperCase()} ${direction === 'negative' ? '−' : '+'}`;
+    }
     return labels[key] || key.toUpperCase();
   }
 
@@ -128,12 +173,16 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
       <div class="control-row">
         <span>${label}</span>
         <kbd class="control-key">${escapeHtml(formatKeyLabel(runtime.controlBindings[action]))}</kbd>
+        <kbd class="control-key controller-control">${escapeHtml(runtime.controlBindings[action].startsWith('Gamepad') ? formatKeyLabel(runtime.controlBindings[action]) : GAMEPAD_CONTROL_LABELS[action])}</kbd>
         <button class="icon-btn" type="button" data-remap-action="${action}">
           ${runtime.remappingAction === action ? 'Press a key…' : 'Remap'}
         </button>
       </div>
     `).join('');
-    querySelector('#controlRows').innerHTML = rows;
+    querySelector('#controlRows').innerHTML = `
+      <div class="control-row control-row-heading" aria-hidden="true">
+        <span>Action</span><span>Keyboard</span><span>Controller</span><span></span>
+      </div>${rows}`;
     renderControlHints();
   }
 
@@ -144,7 +193,7 @@ export function createControlSettings({ runtime, querySelector, querySelectorAll
     let feedback = 'Controls are ready.';
     if (isOpen) {
       feedback = getConnectedGamepads().length
-        ? 'Controller detected. Use Remap to assign its buttons.'
+        ? 'Controller detected. Use Remap to assign its buttons or stick directions.'
         : 'No controller detected by the browser. Connect it, press a button, then try Remap.';
     }
     querySelector('#controlFeedback').textContent = feedback;

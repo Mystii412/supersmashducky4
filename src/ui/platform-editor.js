@@ -6,6 +6,9 @@ const PLATFORM_STORAGE_KEY = 'smd-stage-platforms';
 const PLATFORM_DEFAULT_WIDTH = 180;
 const PLATFORM_MIN_WIDTH = 48;
 const PLATFORM_SPAWN_HEIGHT = 48;
+const WALL_DEFAULT_WIDTH = 22;
+const WALL_DEFAULT_HEIGHT = 160;
+const WALL_MIN_HEIGHT = 40;
 const FLOOR_MIN_SPAN = 24;
 
 export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms, setStageGround, querySelector, getSelectedStageId, canOpen, onChange }) {
@@ -21,6 +24,7 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
   querySelector('#editPlatformsButton').addEventListener('click', openEditor);
   querySelector('#closePlatformEditor').addEventListener('click', closeEditor);
   querySelector('#addPlatformButton').addEventListener('click', addPlatform);
+  querySelector('#addWallButton').addEventListener('click', addWall);
   querySelector('#deletePlatformButton').addEventListener('click', deletePlatform);
   querySelector('#clearPlatformsButton').addEventListener('click', clearPlatforms);
   querySelector('#savePlatformsButton').addEventListener('click', savePlatforms);
@@ -75,7 +79,16 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
     }
     const stage = getStageLayout(selectedStageId);
     const width = Math.min(PLATFORM_DEFAULT_WIDTH, stage.width);
-    platforms.push({ x: (stage.width - width) / 2, w: width, y: Math.max(0, stage.floorY - PLATFORM_SPAWN_HEIGHT) });
+    platforms.push({ x: (stage.width - width) / 2, w: width, y: Math.max(0, stage.floorY - PLATFORM_SPAWN_HEIGHT), h: 17, kind: 'platform' });
+    selectedPlatform = platforms.length - 1;
+    applyPlatforms();
+  }
+
+  function addWall() {
+    if (platforms.length >= MATCH_OPTIONS.maximumSharedPlatforms) return;
+    const stage = getStageLayout(selectedStageId);
+    platforms.push({ x: (stage.width - WALL_DEFAULT_WIDTH) / 2, w: WALL_DEFAULT_WIDTH,
+      y: Math.max(0, stage.floorY - WALL_DEFAULT_HEIGHT), h: WALL_DEFAULT_HEIGHT, kind: 'wall', solid: true });
     selectedPlatform = platforms.length - 1;
     applyPlatforms();
   }
@@ -140,6 +153,7 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
       clientY: event.clientY,
       ...platforms[selectedPlatform],
     };
+    if (platforms[selectedPlatform].kind === 'wall' && dragState.mode === 'resize') dragState.mode = 'resize-wall';
     canvas.setPointerCapture(event.pointerId);
     renderEditor();
     event.preventDefault();
@@ -187,7 +201,9 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
       moveFloor(event, stage, scaleX, scaleY);
       return;
     }
-    if (dragState.mode === 'resize') {
+    if (dragState.mode === 'resize-wall') {
+      platform.h = clamp(dragState.h + (event.clientY - dragState.clientY) * scaleY, WALL_MIN_HEIGHT, ARENA.height - platform.y);
+    } else if (dragState.mode === 'resize') {
       platform.w = clamp(dragState.w + (event.clientX - dragState.clientX) * scaleX, PLATFORM_MIN_WIDTH, stage.width - platform.x);
     } else {
       platform.x = clamp(dragState.x + (event.clientX - dragState.clientX) * scaleX, 0, stage.width - platform.w);
@@ -241,6 +257,8 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
       w: platform.w * scaleX,
       y: platform.y * scaleY,
       solid: !!platform.solid,
+      kind: platform.kind,
+      h: platform.h * scaleY,
     })));
     platforms = getStageLayout(selectedStageId).platforms.map((platform) => ({ ...platform }));
     renderEditor();
@@ -253,7 +271,8 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
     canvas.style.backgroundImage = `linear-gradient(#0b182344,#0b182333),url('${stage.background}')`;
     canvas.innerHTML = platforms.map((platform, index) => {
       const selected = index === selectedPlatform;
-      return `<button class="platform-editor-platform ${selected ? 'selected' : ''}" type="button" data-platform-index="${index}" aria-label="Platform ${index + 1}" style="left:${platform.x / stage.width * 100}%;top:${platform.y / ARENA.height * 100}%;width:${platform.w / stage.width * 100}%"><span>${index + 1}</span><i class="platform-resize-handle"></i></button>`;
+      const wall = platform.kind === 'wall';
+      return `<button class="platform-editor-platform ${wall ? 'wall' : ''} ${selected ? 'selected' : ''}" type="button" data-platform-index="${index}" aria-label="${wall ? 'Wall' : 'Platform'} ${index + 1}" style="left:${platform.x / stage.width * 100}%;top:${platform.y / ARENA.height * 100}%;width:${platform.w / stage.width * 100}%;height:${wall ? platform.h / ARENA.height * 100 : 11}px"><span>${wall ? 'W' : index + 1}</span><i class="platform-resize-handle"></i></button>`;
     }).join('');
     const floor = document.createElement('i');
     floor.className = 'platform-editor-floor';
@@ -270,7 +289,7 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
     killFloor.innerHTML = '<span>KO FLOOR · DRAG</span>';
     canvas.append(killFloor);
     platformList.innerHTML = platforms.map((platform, index) => (
-      `<div class="platform-editor-row"><button class="platform-editor-select ${selectedPlatform === index ? 'selected' : ''}" type="button" data-select-platform="${index}">Platform ${index + 1} <small>X ${Math.round(platform.x)} · Y ${Math.round(platform.y)}</small></button><label class="platform-editor-solid"><input type="checkbox" data-solid-platform="${index}" ${platform.solid ? 'checked' : ''}>Solid</label><button class="platform-editor-remove" type="button" data-remove-platform="${index}" aria-label="Delete platform ${index + 1}">Remove</button></div>`
+      `<div class="platform-editor-row"><button class="platform-editor-select ${selectedPlatform === index ? 'selected' : ''}" type="button" data-select-platform="${index}">${platform.kind === 'wall' ? 'Wall' : 'Platform'} ${index + 1} <small>X ${Math.round(platform.x)} · Y ${Math.round(platform.y)}</small></button>${platform.kind === 'wall' ? '<span class="platform-editor-solid">Blocks movement</span>' : `<label class="platform-editor-solid"><input type="checkbox" data-solid-platform="${index}" ${platform.solid ? 'checked' : ''}>Solid</label>`}<button class="platform-editor-remove" type="button" data-remove-platform="${index}" aria-label="Delete platform ${index + 1}">Remove</button></div>`
     )).join('') || '<p class="platform-editor-empty">No platforms on this stage.</p>';
     querySelector('#deletePlatformButton').disabled = selectedPlatform < 0;
     querySelector('#clearPlatformsButton').disabled = platforms.length === 0;
@@ -313,6 +332,8 @@ export function createPlatformEditor({ stages, getStageLayout, setStagePlatforms
       w: round(platform.w * ARENA.width / stage.width),
       y: round(platform.y * ARENA.floorY / stage.floorY),
       solid: !!platform.solid,
+      kind: platform.kind === 'wall' ? 'wall' : 'platform',
+      h: round(platform.h * ARENA.floorY / stage.floorY),
     }));
   }
 

@@ -6,7 +6,7 @@ export function createAudioFeedback({ querySelector, notify }) {
   let musicTimer = null;
   let musicStep = 0;
   let effectsVolume = settings.effectsVolume ?? 0.65;
-  let musicVolume = settings.musicVolume ?? 0.2;
+  let musicVolume = settings.musicVolume ?? 0.55;
   let audioUnavailableNotified = false;
 
   function loadSettings() {
@@ -15,7 +15,7 @@ export function createAudioFeedback({ querySelector, notify }) {
       if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
       return {
         effectsVolume: clamp(saved.effectsVolume, 0, 1, 0.65),
-        musicVolume: clamp(saved.musicVolume, 0, 1, 0.2),
+        musicVolume: clamp(saved.musicVolume, 0, 1, 0.55),
         touchSize: clamp(saved.touchSize, 0.75, 1.5, 1),
         touchOpacity: clamp(saved.touchOpacity, 0.45, 1, 0.85),
         touchOffset: clamp(saved.touchOffset, 0, 80, 0),
@@ -76,6 +76,12 @@ export function createAudioFeedback({ querySelector, notify }) {
   }
 
   function play(eventName) {
+    if (eventName === 'final-smash') {
+      playTone(92, 0.72, effectsVolume * 0.4, 'sawtooth', -58);
+      playTone(430, 0.32, effectsVolume * 0.28, 'triangle', 680);
+      playTone(1180, 0.18, effectsVolume * 0.14, 'sine', -850);
+      return;
+    }
     const sounds = {
       attack: [230, 0.06, -90],
       gunshot: [380, 0.11, -250],
@@ -101,7 +107,12 @@ export function createAudioFeedback({ querySelector, notify }) {
     if (musicTimer) return;
     musicTimer = window.setInterval(() => {
       const notes = [196, 246.94, 293.66, 246.94, 220, 261.63, 329.63, 261.63];
-      playTone(notes[musicStep % notes.length], 0.28, musicVolume * 0.07, 'triangle');
+      const step = musicStep % notes.length;
+      playTone(notes[step], 0.34, musicVolume * 0.2, 'triangle');
+      if (step % 4 === 0) {
+        const bassNotes = [98, 110];
+        playTone(bassNotes[step / 4], 0.7, musicVolume * 0.12, 'sine');
+      }
       musicStep += 1;
     }, 420);
   }

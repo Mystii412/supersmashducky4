@@ -10,6 +10,7 @@ export const SHEETS = {
   normal: 'assets/sprites/Duck_Sprites_Heads_Normal.png',
   derpy: 'assets/sprites/Duck_Sprites_Heads_Derpy.png',
 };
+
 export const SKIN_WEAPON_ART = {
   vader: { weapon: 'assets/sprites/weapon/vader saber.png' },
   'straw-hat': { weapon: 'assets/sprites/weapon/luffy punch.png' },
@@ -98,6 +99,7 @@ export const SHARED_SKIN_FIT = {
     weaponFlipX: false,
   },
 };
+
 export const DEV_MENU_ACCESS_SEQUENCE = ['d', 'u', 'c', 'k', 'd', 'e', 'v'];
 export const SPRITE_SHEET = { sourceWidth: 500, cellHeight: 356.25, canvasWidth: 240, canvasHeight: 224, scale: 2 };
 export const COLORS = {
@@ -149,52 +151,29 @@ export const STAGES = [
     ],
   },
   {
-    id: 'green-hill-loop', name: 'Green Hill Loop', tag: 'ROLLING HEIGHTS', width: 1360, floorY: 397.6774193548387, playableLeft: 145, playableRight: 901.1, spawnSpacing: 500,
-    background: 'assets/stages/my-photos/green-hill-loop.png', backgroundMode: 'cover', hidePlatforms: true,
-    sky: ['#2872bf', '#85cff5', '#225345'], top: '#c4ff74',
-    platforms: [
-      { x: 209.7, w: 75.8, y: 285, solid: false },
-      { x: 485.6, w: 191.8, y: 270.3, solid: false },
-      { x: 373.7, w: 174.9, y: 118.6, solid: false },
-      { x: 382.8, w: 111.5, y: 277.4, solid: false },
-      { x: 171.9, w: 216.9, y: 265.2, solid: false },
-      { x: 697.5, w: 223.4, y: 281.8, solid: false },
-    ],
+    id: 'ruined-school', name: 'Ruined School Sky Arena', tag: 'SKY ARENA', width: 1200, floorY: 420,
+    background: 'myPhotos/RuinedTechnicalSchoolSkyArena.png', backgroundMode: 'cover', hidePlatforms: true,
+    sky: ['#34304e', '#877c9b', '#211e35'], top: '#e4c18c',
+    platforms: [{ x: 200, w: 220, y: 300 }, { x: 600, w: 220, y: 300 }],
   },
   {
-    id: 'skyworld-lift', name: 'Skyworld Lift', tag: 'FLOATING GARDENS', width: 1200, floorY: 381.53681436336683, playableLeft: 196.5, playableRight: 766.2, spawnSpacing: 260,
-    background: 'assets/stages/my-photos/skyworld-lift.png', backgroundMode: 'cover', hidePlatforms: true,
-    sky: ['#2162a2', '#b3e9ff', '#1b6a76'], top: '#ffe483',
-    platforms: [
-      { x: 193.4, w: 572.1, y: 421.7, solid: false },
-      { x: 269.6, w: 122.6, y: 317.7, solid: false },
-      { x: 567.1, w: 119.1, y: 312.7, solid: false },
-      { x: 418, w: 130.3, y: 229.3, solid: false },
-    ],
+    id: 'second-classroom', name: 'Second Classroom', tag: 'CLASSROOM CLASH', width: 1200, floorY: 420,
+    background: 'myPhotos/secondClassroom.png', backgroundMode: 'cover', hidePlatforms: true,
+    sky: ['#314153', '#8da2ad', '#202b39'], top: '#f0d891',
+    platforms: [{ x: 220, w: 180, y: 285 }, { x: 520, w: 180, y: 245 }, { x: 800, w: 180, y: 285 }],
   },
   {
-    id: 'dream-tree', name: 'Dream Tree', tag: 'TREE TOPS', width: 1440, floorY: 367.3244781783681, playableLeft: 277.5, playableRight: 664.1, spawnSpacing: 300,
-    background: 'assets/stages/my-photos/dream-tree.png', backgroundMode: 'cover', hidePlatforms: true,
-    sky: ['#1684d2', '#a4e7ff', '#165f88'], top: '#fff08a',
-    platforms: [
-      { x: 19.1, w: 161.8, y: 453.9, solid: false },
-      { x: 756.4, w: 170.9, y: 450.8, solid: false },
-      { x: 692.3, w: 74.5, y: 329.1, solid: false },
-      { x: 179.5, w: 33.5, y: 302.7, solid: false },
-      { x: 213.2, w: 32.6, y: 351.1, solid: false },
-      { x: 665.9, w: 32, y: 380.7, solid: false },
-      { x: 271.5, w: 141.9, y: 321.4, solid: false },
-      { x: 532, w: 143.7, y: 321.4, solid: false },
-    ],
+    id: 'photo-arena', name: 'Photo Arena', tag: 'YOUR SNAPSHOT', width: 1200, floorY: 420,
+    background: 'myPhotos/image.png', backgroundMode: 'cover', hidePlatforms: true,
+    sky: ['#273f57', '#8ab9c6', '#192b3b'], top: '#f3d780',
+    platforms: [{ x: 250, w: 200, y: 300 }, { x: 650, w: 200, y: 300 }],
   },
   {
-    id: 'rainbow-story', name: 'Rainbow Story', tag: 'COLORFUL CROSSING', width: 1000, floorY: 421.00642398286936, playableLeft: 48.5, playableRight: 906.9, spawnSpacing: 200,
-    background: 'assets/stages/my-photos/rainbow-story.png', backgroundMode: 'cover', hidePlatforms: true,
-    sky: ['#1676cf', '#8ee3ff', '#174f82'], top: '#ffd965',
+    id: 'blue-sky-island', name: 'Blue Sky Island', tag: 'SUNNY SKIES', width: 1200, floorY: 420,
+    background: 'assets/stages/blue-sky-island.svg', backgroundMode: 'cover', hidePlatforms: true,
+    sky: ['#05a8e5', '#05a8e5', '#1688cc'], top: '#20b04c',
     platforms: [
-      { x: 154.1, w: 227.4, y: 311.5, solid: false },
-      { x: 282.5, w: 208.3, y: 215.9, solid: false },
-      { x: 593.1, w: 212, y: 276.5, solid: false },
+      { x: 160, w: 155, y: 235 }, { x: 485, w: 210, y: 130 }, { x: 535, w: 190, y: 235 },
     ],
   },
 ];
@@ -218,6 +197,7 @@ export const ARENA = {
   playableLeft: 90,
   playableRight: 870,
 };
+export const BLAST_ZONE_MARGIN = { horizontal: 70, vertical: 60 };
 export const CAMERA = {
   zoomOutMargin: 240,
   minimumZoom: 0.65,
@@ -235,10 +215,10 @@ export function getStageLayout(stageId) {
     ...stage,
     width,
     floorY,
-    blastTop: stage.blastTop ?? ARENA.blastTop * verticalScale,
-    blastY: stage.blastY ?? floorY + ARENA.blastY - ARENA.floorY,
-    blastLeft: ARENA.blastLeft * horizontalScale,
-    blastRight: width + (ARENA.blastRight - ARENA.width) * horizontalScale,
+    blastTop: (stage.blastTop ?? ARENA.blastTop * verticalScale) - BLAST_ZONE_MARGIN.vertical * verticalScale,
+    blastY: (stage.blastY ?? floorY + ARENA.blastY - ARENA.floorY) + BLAST_ZONE_MARGIN.vertical * verticalScale,
+    blastLeft: (ARENA.blastLeft - BLAST_ZONE_MARGIN.horizontal) * horizontalScale,
+    blastRight: width + (ARENA.blastRight - ARENA.width + BLAST_ZONE_MARGIN.horizontal) * horizontalScale,
     playableLeft: (stage.playableLeft ?? ARENA.playableLeft) * horizontalScale,
     playableRight: (stage.playableRight ?? ARENA.playableRight) * horizontalScale,
     platforms: stage.platforms.map((platform) => ({
@@ -246,6 +226,8 @@ export function getStageLayout(stageId) {
       w: platform.w * horizontalScale,
       y: platform.y * verticalScale,
       solid: !!platform.solid,
+      kind: platform.kind === 'wall' ? 'wall' : 'platform',
+      h: (platform.h ?? 17) * verticalScale,
     })),
   };
   stageLayoutCache.set(stageId, layout);
@@ -254,7 +236,7 @@ export function getStageLayout(stageId) {
 export function setStagePlatforms(stageId, platforms) {
   const stage = STAGES.find((candidate) => candidate.id === stageId);
   if (!stage) return;
-  stage.platforms = platforms.map(({ x, w, y, solid }) => ({ x, w, y, solid: !!solid }));
+  stage.platforms = platforms.map(({ x, w, y, solid, kind, h }) => ({ x, w, y, solid: !!solid, kind, h }));
   stageLayoutCache.delete(stageId);
 }
 export function setStageGround(stageId, ground) {
@@ -319,6 +301,16 @@ export const COMBAT = {
   jabLunge: 0.45,
   smashLunge: 1.2,
   smashActiveLunge: 4.5,
+  smashBallPhaseSpeed: 0.05,
+  smashBallHorizontalRange: 92,
+  smashBallVerticalRange: 26,
+  smashBallVerticalFrequency: 1.7,
+  finalSmashDamage: 48,
+  finalSmashStrengthDamageScale: 0.8,
+  finalSmashMaximumStrengthBonus: 24,
+  finalSmashKnockback: 16,
+  finalSmashStrengthKnockbackScale: 0.25,
+  finalSmashMaximumStrengthKnockbackBonus: 7,
   sideRingOutShake: 22,
   finalRingOutShake: 30,
   // Covers the ~90 ms input update interval used by online players.
@@ -336,6 +328,11 @@ export const ITEMS = {
   bulletSpeed: 12,
   bombDamage: 10,
   bananaDamage: 5,
+  swordDamage: 13,
+  swordDurability: 5,
+  swordCooldown: 28,
+  swordRange: 92,
+  swordHitHeight: 74,
   isaacTrapDamage: 4,
   isaacPuddleRadius: 58,
   isaacTrapDuration: 180,
@@ -390,6 +387,13 @@ export const VFX = {
   guardBlockShake: 4,
   smashBallRainbowRadius: 19,
   smashBallRainbowRotationMs: 900,
+  finalSmashChargeRadius: 72,
+  finalSmashChargeRings: 3,
+  finalSmashBeamWidth: 34,
+  finalSmashBlastRadius: 112,
+  finalSmashShockwaveRadius: 310,
+  finalSmashBurstRays: 18,
+  finalSmashScreenFlash: 0.82,
 };
 export const DEFAULT_MOVESET = {
   light: {},
@@ -398,7 +402,9 @@ export const DEFAULT_MOVESET = {
 };
 export const CHARGED_ATTACK = {
   maximumFrames: 180,
-  minimumFrames: 12,
+  minimumFrames: 30,
+  gunProjectileMinimumRatio: 0.2,
+  droidProjectileDamageBonus: 30,
   dashMinimumDistance: 70,
   dashMaximumDistance: 220,
   dashTravelFrames: 12,
@@ -409,12 +415,15 @@ export const CHARGED_ATTACK = {
   presentScaleBonus: 0.9,
   presentRadiusBonus: 12,
   projectileRadiusBonus: 6,
-  projectileDamageBonus: 7,
+  projectileDamageBonus: 20,
+  chargedMeleeDamageBonus: 24,
+  chargedTreeRadiusBonus: 100,
+  chargedTreeDurationBonus: 600,
   klinDebuffDuration: 600,
   klinDamageScale: 0.7,
   klinKnockbackScale: 0.7,
   treeDuration: 600,
-  treeRadius: 142,
+  treeRadius: 170,
   treeDamageScale: 0.65,
   treeKnockbackScale: 0.7,
   luffyWaveSpeed: 7,
@@ -433,12 +442,12 @@ export const CHARGED_ATTACK = {
   droidGravity: 0.12,
 };
 export const WEAPON_MOVESETS = {
-  vader: { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'boomerang', damage: 13, speed: 9, radius: 15, color: '#ff3d35', cooldown: 54 } },
-  'straw-hat': { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'stretch', damage: 13, speed: 13, radius: 17, color: '#ffd16a', cooldown: 52 } },
-  santa: { light: { damage: 5, range: 48, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#e9483e' } }, heavy: { damage: 15, range: 72, duration: 38, warmup: 11, cooldown: 48 }, charged: { type: 'present', damage: 10, speed: 6, radius: 17, color: '#ef4c45', cooldown: 52 } },
-  leia: { light: { damage: 4, range: 46, duration: 12, warmup: 1, cooldown: 14, projectile: { damage: 6, speed: 12, radius: 10, color: '#ffe48a' } }, heavy: { damage: 12, range: 76, duration: 30, warmup: 7, cooldown: 36 }, charged: { type: 'droid', damage: 15, speed: 8, radius: 20, color: '#8bd9e5', cooldown: 60 } },
-  klin: { light: { damage: 5, range: 58, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#d5d0c9', gravity: 0.12 } }, heavy: { damage: 19, range: 80, duration: 42, warmup: 14, cooldown: 54 }, charged: { type: 'debuff', damage: 8, range: 78, cooldown: 60 } },
-  grinch: { light: { damage: 7, range: 84, duration: 16, warmup: 2, cooldown: 20 }, heavy: { damage: 13, range: 98, duration: 34, warmup: 8, cooldown: 40 }, charged: { type: 'tree', cooldown: 60 } },
+  vader: { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'boomerang', damage: 6, speed: 9, radius: 15, color: '#ff3d35', cooldown: 90 } },
+  'straw-hat': { light: DEFAULT_MOVESET.light, heavy: DEFAULT_MOVESET.heavy, charged: { type: 'stretch', damage: 6, speed: 13, radius: 17, color: '#ffd16a', cooldown: 90 } },
+  santa: { light: { damage: 5, range: 48, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#e9483e' } }, heavy: { damage: 15, range: 72, duration: 38, warmup: 11, cooldown: 48 }, charged: { type: 'present', damage: 7, speed: 6, radius: 17, color: '#ef4c45', cooldown: 90 } },
+  leia: { light: { damage: 4, range: 46, duration: 12, warmup: 1, cooldown: 14, projectile: { damage: 6, speed: 12, radius: 10, color: '#ffe48a' } }, heavy: { damage: 12, range: 76, duration: 30, warmup: 7, cooldown: 36 }, charged: { type: 'droid', damage: 5, speed: 8, radius: 20, color: '#8bd9e5', cooldown: 90 } },
+  klin: { light: { damage: 5, range: 58, duration: 16, warmup: 3, cooldown: 22, projectile: { damage: 7, speed: 6, radius: 17, color: '#d5d0c9', gravity: 0.12 } }, heavy: { damage: 19, range: 80, duration: 42, warmup: 14, cooldown: 54 }, charged: { type: 'debuff', damage: 6, range: 78, cooldown: 90 } },
+  grinch: { light: { damage: 7, range: 84, duration: 16, warmup: 2, cooldown: 20 }, heavy: { damage: 13, range: 98, duration: 34, warmup: 8, cooldown: 40 }, charged: { type: 'tree', cooldown: 90 } },
 };
 export const KO_EFFECT = {
   lifetime: 52,
@@ -464,6 +473,7 @@ export const LEDGE = {
   recoverySpeed: -10.5,
   recoveryInwardSpeed: 4.1,
   releaseInvulnerability: 16,
+  hangDurationSeconds: 10,
 };
 export const PLATFORM_DROP = {
   duration: 18,
@@ -475,6 +485,7 @@ export const TIMING = {
   snapshotIntervalMs: 55,
   cinematicSnapshotIntervalMs: 45,
   hudRefreshIntervalMs: 110,
+  kickNoticeDelayMs: 100,
 };
 export const DEFAULT_CONTROLS = {
   left: 'a', right: 'd', up: 'w', down: 's', jump: 'Space',
