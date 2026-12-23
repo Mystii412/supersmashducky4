@@ -235,6 +235,7 @@ export function createPeerRoom(runtime, ui) {
     const attempt = guestAttempt;
     const guestPeer = new window.Peer();
     let hasWelcome = false;
+    let connectionOpened = false;
     let welcomeTimer = 0;
     const openTimer = window.setTimeout(() => {
       failGuestAttempt(attempt, guestPeer, 'Could not reach the PeerJS room service. Check this laptop’s connection or firewall and retry.');
@@ -251,9 +252,15 @@ export function createPeerRoom(runtime, ui) {
       });
       runtime.connections.set('host', connection);
       welcomeTimer = window.setTimeout(() => {
-        failGuestAttempt(attempt, guestPeer, 'Connected to the room service, but the host did not respond. Check that the host is still in the room and try again.');
+        const message = connectionOpened
+          ? 'The room connection opened, but the host did not send room details. Have the host reload and create a new room.'
+          : 'PeerJS is reachable, but no direct connection opened to this room. Check that the host is still hosting this code; this network may block WebRTC connections.';
+        failGuestAttempt(attempt, guestPeer, message);
       }, TIMING.roomWelcomeTimeoutMs);
-      connection.on('open', () => ui.setNotice('Connected. Syncing room…'));
+      connection.on('open', () => {
+        connectionOpened = true;
+        ui.setNotice('Connected. Syncing room…');
+      });
       connection.on('data', (message) => {
         window.clearTimeout(welcomeTimer);
         handleGuestMessage(message, connection, () => { hasWelcome = true; });
